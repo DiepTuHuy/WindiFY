@@ -1,0 +1,113 @@
+name: Windify
+options:
+  bundleIdPrefix: com.windify
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MACOSX_DEPLOYMENT_TARGET: "26.0"
+    DEVELOPMENT_TEAM: J236U84F34
+    CODE_SIGN_STYLE: Automatic
+    CODE_SIGN_IDENTITY: "Apple Development"
+    ENABLE_HARDENED_RUNTIME: NO
+    ENABLE_APP_SANDBOX: NO
+  configs:
+    # Release = bản đóng gói: chỉ arm64 (Mac Apple Silicon duy nhất), tối ưu kích thước, bỏ symbol. Universal 8,0MB -> arm64 1,6MB.
+    Release:
+      ARCHS: arm64
+      ONLY_ACTIVE_ARCH: NO
+      SWIFT_OPTIMIZATION_LEVEL: -Osize
+      GCC_OPTIMIZATION_LEVEL: s
+      DEAD_CODE_STRIPPING: YES
+      DEPLOYMENT_POSTPROCESSING: YES
+      COPY_PHASE_STRIP: YES
+      STRIP_INSTALLED_PRODUCT: YES
+      STRIP_STYLE: all
+      STRIP_SWIFT_SYMBOLS: YES
+targets:
+  Windify:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources
+        type: syncedFolder
+    info:
+      path: Sources/App/Info.plist
+      properties:
+        CFBundleDisplayName: Windify
+        LSUIElement: true
+        LSMinimumSystemVersion: "26.0"
+        NSHumanReadableCopyright: "Windify"
+        NSCalendarsFullAccessUsageDescription: "Windify hiện sự kiện sắp tới từ Lịch trên notch."
+        NSCalendarsUsageDescription: "Windify hiện sự kiện sắp tới từ Lịch trên notch."
+    postBuildScripts:
+      - name: Bundle mediaremote-adapter
+        basedOnDependencyAnalysis: false
+        script: |
+          set -e
+          SRC="$SRCROOT/../ThirdParty/mediaremote-adapter"
+          APP="$CODESIGNING_FOLDER_PATH"
+          mkdir -p "$APP/Contents/Frameworks" "$APP/Contents/Resources"
+          rsync -a --delete "$SRC/build/MediaRemoteAdapter.framework/" "$APP/Contents/Frameworks/MediaRemoteAdapter.framework/"
+          cp "$SRC/bin/mediaremote-adapter.pl" "$APP/Contents/Resources/mediaremote-adapter.pl"
+          # Giữ chữ ký ad-hoc như bản đã thử ở spike S3 (perl của Apple nạp framework này).
+          codesign --force --sign - "$APP/Contents/Frameworks/MediaRemoteAdapter.framework"
+    settings:
+      base:
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        PRODUCT_BUNDLE_IDENTIFIER: com.windify.app
+        PRODUCT_NAME: Windify
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: ""
+  WindifyTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests
+        type: syncedFolder
+    dependencies:
+      - target: Windify
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.windify.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Windify.app/Contents/MacOS/Windify"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+schemes:
+  # Scheme mặc định: chạy app KHÔNG gắn debugger. LLDB nạp ký hiệu của ~1140 framework mà mọi app SwiftUI trên macOS 27 kéo theo
+  # (8,8 triệu ký hiệu, ~2,5-3 GB trong lldb-rpc-server, giữ tới khi thoát Xcode); bản thân app chỉ ~40-100 MB.
+  # Cần breakpoint thì chọn scheme "Windify-Debugger". Xem ARCHITECTURE.md mục "Hiệu năng/Bộ nhớ".
+  Windify:
+    build:
+      targets:
+        Windify: all
+        WindifyTests: [test]
+    run:
+      debugEnabled: false
+      disableMainThreadChecker: true
+      disableThreadPerformanceChecker: true
+      enableGPUValidationMode: false
+      enableGPUFrameCaptureMode: disabled
+      environmentVariables:
+        - variable: WINDIFY_DEBUG
+          value: "1"
+          isEnabled: true
+    test:
+      targets: [WindifyTests]
+  # Như trên nhưng có LLDB (breakpoint, xem biến). Tốn thêm ~2,5-3 GB RAM ở tiến trình lldb-rpc-server của Xcode.
+  Windify-Debugger:
+    build:
+      targets:
+        Windify: all
+    run:
+      config: Debug
+      disableMainThreadChecker: true
+      disableThreadPerformanceChecker: true
+      enableGPUValidationMode: false
+      enableGPUFrameCaptureMode: disabled
+      environmentVariables:
+        - variable: WINDIFY_DEBUG
+          value: "1"
+          isEnabled: true

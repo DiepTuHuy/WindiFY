@@ -1,0 +1,13 @@
+# macOS
+.DS_Store
+
+# Xcode / SwiftPM
+DerivedData/
+build/
+.build/
+xcuserdata/
+*.xcuserstate
+*.xcworkspace/xcuserdata/
+
+# Packaged output (built by Windify/package.sh)
+dist/
