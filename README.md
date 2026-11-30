@@ -17,7 +17,7 @@ The island sits in the notch and grows into one of these pages. Swipe or use the
 | **Clipboard** | History of text, links, images and files. Detects links, colors, email addresses and one-time codes (OTP). Items marked as concealed by password managers are skipped. |
 | **File shelf** | Drag files onto the notch to park them. The shelf stores references (bookmarks), not copies, and you can drag files back out. |
 | **Music** | Now Playing from any app (Spotify, Apple Music, browsers, ...) with artwork, controls and a progress bar. Synced lyrics come from [LRCLIB](https://lrclib.net). |
-| **Timer** | Countdown, stopwatch and Pomodoro, with a live indicator next to the notch. |
+| **Timer** | Countdown and Pomodoro, with a live indicator next to the notch. |
 | **Clock** | Local time plus a world clock. |
 | **Calendar** | Month grid and upcoming events through EventKit. |
 | **Controls** | Volume and brightness HUD (replacing the system one) and quick modes such as Focus and keep-awake. |
