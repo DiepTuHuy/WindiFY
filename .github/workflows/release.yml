@@ -39,4 +39,4 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           if [ "${GITHUB_REF_TYPE}" != "tag" ]; then TAG="dev-$(date +%Y%m%d-%H%M)"; fi
           gh release create "$TAG" dist/Windify.zip \
-            --title "Windify $TAG" --generate-notes --verify-tag=false
+            --title "Windify $TAG" --notes-file .github/release-notes.md --generate-notes --verify-tag=false
