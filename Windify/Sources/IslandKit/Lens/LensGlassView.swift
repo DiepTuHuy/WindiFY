@@ -26,7 +26,7 @@ final class LensGlassView: NSView {
         wantsLayer = true
         metalLayer.device = dev
         metalLayer.pixelFormat = .bgra8Unorm
-        metalLayer.framebufferOnly = true
+        metalLayer.framebufferOnly = false      // compute shader ghi trực tiếp vào drawable
         metalLayer.isOpaque = false
         metalLayer.maximumDrawableCount = 3
         metalLayer.contentsScale = 2
@@ -74,7 +74,7 @@ final class LensRenderer: NSObject, @unchecked Sendable {
     private let shape: LensShapeState
     private let backdrop: ScreenBackdrop
     private var queue: MTLCommandQueue?
-    private var pipeline: MTLRenderPipelineState?
+    private var pipeline: MTLComputePipelineState?
     private let lock = NSLock()
     private var needsRender = false
     private var generation = 0          // mỗi lần start tăng 1; luồng cũ thấy khác thì tự thoát
@@ -124,10 +124,8 @@ final class LensRenderer: NSObject, @unchecked Sendable {
 
     private func buildPipeline() {
         guard let lib = try? device.makeLibrary(source: LensShader.source, options: nil) else { Debug.log("kính: không biên dịch được shader"); return }
-        let d = MTLRenderPipelineDescriptor()
-        d.vertexFunction = lib.makeFunction(name: "vmain"); d.fragmentFunction = lib.makeFunction(name: "fmain")
-        d.colorAttachments[0].pixelFormat = .bgra8Unorm
-        pipeline = try? device.makeRenderPipelineState(descriptor: d)
+        guard let fn = lib.makeFunction(name: "kmain") else { return }
+        pipeline = try? device.makeComputePipelineState(function: fn)
         queue = device.makeCommandQueue()
     }
 
@@ -154,16 +152,13 @@ final class LensRenderer: NSObject, @unchecked Sendable {
         let panelW = Float(panel.width), panelH = Float(panel.height)
         var u = Uniforms(panelW: panelW, panelH: panelH, x: (panelW - w) / 2 + top, y: 0, w: w - 2 * top, h: h,
                          radius: Float(shape.bottomRadius), band: 40, strength: 22, blur: 1.1, topBlack: 0)
-        let pass = MTLRenderPassDescriptor()
-        pass.colorAttachments[0].texture = drawable.texture
-        pass.colorAttachments[0].loadAction = .clear
-        pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
-        pass.colorAttachments[0].storeAction = .store
-        guard let cb = queue.makeCommandBuffer(), let enc = cb.makeRenderCommandEncoder(descriptor: pass) else { return }
-        enc.setRenderPipelineState(pipeline)
-        enc.setFragmentTexture(tex, index: 0)
-        enc.setFragmentBytes(&u, length: MemoryLayout<Uniforms>.size, index: 0)
-        enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        let out = drawable.texture
+        guard let cb = queue.makeCommandBuffer(), let enc = cb.makeComputeCommandEncoder() else { return }
+        enc.setComputePipelineState(pipeline)
+        enc.setTexture(tex, index: 0)
+        enc.setTexture(out, index: 1)
+        enc.setBytes(&u, length: MemoryLayout<Uniforms>.size, index: 0)
+        enc.dispatchThreads(MTLSize(width: out.width, height: out.height, depth: 1), threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
         enc.endEncoding()
         let trace = Self.trace
         cb.addCompletedHandler { b in
@@ -180,11 +175,6 @@ enum LensShader {
     static let source = """
     #include <metal_stdlib>
     using namespace metal;
-    struct VOut { float4 pos [[position]]; float2 uv; };
-    vertex VOut vmain(uint vid [[vertex_id]]) {
-        float2 p = float2((vid << 1) & 2, vid & 2);
-        VOut o; o.pos = float4(p * 2.0 - 1.0, 0, 1); o.uv = float2(p.x, 1.0 - p.y); return o;
-    }
     struct U { float panelW; float panelH; float x; float y; float w; float h; float radius; float band; float strength; float blur; float topBlack; float pad; };
     // Hộp bo góc, kéo dài lên trên mép để hai góc trên nằm ngoài màn hình (đảo dán sát mép trên).
     float sdf(float2 p, constant U& u) {
@@ -194,13 +184,16 @@ enum LensShader {
         float2 q = abs(p - c) - (hb - R);
         return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - R;
     }
-    fragment float4 fmain(VOut in [[stage_in]], texture2d<float> tex [[texture(0)]], constant U& u [[buffer(0)]]) {
+    // Compute thay cho render: lệnh render đầu tiên của tiến trình tốn thêm ~20MB bộ nhớ GPU cố định so với compute (đo bằng chương trình thử).
+    kernel void kmain(texture2d<float> tex [[texture(0)]], texture2d<float, access::write> out [[texture(1)]], constant U& u [[buffer(0)]], uint2 gid [[thread_position_in_grid]]) {
+        if (gid.x >= out.get_width() || gid.y >= out.get_height()) return;
         constexpr sampler s(filter::linear, address::clamp_to_edge);
         float2 panel = float2(u.panelW, u.panelH);
-        float2 p = in.uv * panel;
+        float2 uv = (float2(gid) + 0.5) / float2(out.get_width(), out.get_height());
+        float2 p = uv * panel;
         float d = sdf(p, u);
         float alpha = 1.0 - smoothstep(-0.7, 0.7, d);
-        if (alpha <= 0.0) return float4(0);
+        if (alpha <= 0.0) { out.write(float4(0), gid); return; }
         float inside = max(-d, 0.0);
         float e = 0.75;
         float2 n = normalize(float2(sdf(p + float2(e, 0), u) - sdf(p - float2(e, 0), u),
@@ -215,9 +208,9 @@ enum LensShader {
         for (int i = 0; i < N; i++) {
             float a = 6.2831853 * float(i) / float(N);
             float2 o = float2(cos(a), sin(a)) * u.blur / texSize;
-            col.r += tex.sample(s, base + o + aber).r;
-            col.g += tex.sample(s, base + o).g;
-            col.b += tex.sample(s, base + o - aber).b;
+            col.r += tex.sample(s, base + o + aber, level(0)).r;
+            col.g += tex.sample(s, base + o, level(0)).g;
+            col.b += tex.sample(s, base + o - aber, level(0)).b;
         }
         col /= float(N);
         // viền sáng kiểu phản chiếu: sáng ở cạnh trên-trái, mờ ở dưới-phải, cộng một đường mảnh sát mép
@@ -235,7 +228,7 @@ enum LensShader {
         float soft = 0.30 * (1.0 - smoothstep(0.55, 1.0, relY));     // hơi tối nhẹ ở vùng kính phía trên, hết dần xuống đáy
         col = mix(col, float3(0.0), clamp(soft, 0.0, 1.0));
         col = mix(col, float3(0.0), black);
-        return float4(col * alpha, alpha);
+        out.write(float4(col * alpha, alpha), gid);
     }
     """
 }

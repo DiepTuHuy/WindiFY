@@ -65,6 +65,8 @@ struct IslandRootView: View {
                     .shadow(color: .black.opacity(phase == .expanded && !glassEnabled && !lensEnabled ? 0.35 : 0), radius: 14, y: 6)
                     .opacity(1 - glassMix)
                     .animation(Bubble.shape(growing: growing), value: phase)
+                // Viền sáng khi cắm / rút sạc: cùng hình với lớp đen nên bám đúng đường viền đang animate.
+                ChargeGlow(shape: shape, effect: phase == .expanded ? nil : model.chargeEffect)     // đang mở rộng thì bỏ viền sáng: vẽ trên hình đảo lớn tốn thêm ~28MB (đo footprint)
             }
             // Hai chiều dùng hai spring khác nhau: đó là thứ tạo cảm giác "bong bóng".
             .frame(width: size.width)
@@ -120,12 +122,15 @@ struct IslandRootView: View {
                 Color.clear
             case .peek:
                 if let a = model.center.current {
-                    HStack(spacing: 0) {
-                        a.leading().frame(width: a.peekExtraWidth)
-                        Spacer(minLength: model.notch.width)
-                        a.trailing().frame(width: a.peekExtraWidth)
+                    VStack(spacing: 0) {
+                        HStack(spacing: 0) {
+                            a.leading().frame(width: a.peekExtraWidth)
+                            Spacer(minLength: model.notch.width)
+                            a.trailing().frame(width: a.peekExtraWidth)
+                        }
+                        .frame(height: model.notch.height)
+                        if a.peekExtraHeight > 0 { a.below().frame(height: a.peekExtraHeight) }     // peek dọc: đảo dãn xuống dưới notch
                     }
-                    .frame(height: model.notch.height)
                     .id("peek.\(a.id)")
                     .transition(.bubble)
                 }

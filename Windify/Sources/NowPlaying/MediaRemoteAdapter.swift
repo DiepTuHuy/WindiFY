@@ -20,6 +20,15 @@ final class MediaRemoteAdapter: @unchecked Sendable {
     private var quickFailures = 0
     private var onSnapshot: (@Sendable (Snapshot) -> Void)?
 
+    /// pid của perl `stream` đang chạy. App bị kill (SIGTERM/SIGINT) thì `exit()` không dừng tiến trình con: nó mồ côi và sống tiếp (~24MB RAM).
+    private static let pidLock = NSLock()
+    nonisolated(unsafe) private static var streamPID: pid_t = 0
+    private static func setStreamPID(_ pid: pid_t) { pidLock.lock(); streamPID = pid; pidLock.unlock() }
+    static func terminateStream() {
+        pidLock.lock(); let pid = streamPID; streamPID = 0; pidLock.unlock()
+        if pid > 0 { kill(pid, SIGTERM) }
+    }
+
     /// Tìm adapter trong bundle (Resources + Frameworks). WINDIFY_ADAPTER_DIR trỏ tới `ThirdParty/mediaremote-adapter` khi chạy thử.
     static func locate() -> MediaRemoteAdapter? {
         let fm = FileManager.default
@@ -55,6 +64,7 @@ final class MediaRemoteAdapter: @unchecked Sendable {
             process?.terminationHandler = nil
             process?.terminate()
             process = nil
+            Self.setStreamPID(0)
         }
     }
 
@@ -121,6 +131,7 @@ final class MediaRemoteAdapter: @unchecked Sendable {
         do {
             try p.run()
             process = p
+            Self.setStreamPID(p.processIdentifier)
             Debug.log("adapter: đã chạy stream (pid \(p.processIdentifier))")
         } catch {
             Debug.log("adapter: không chạy được: \(error)")

@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var notificationStore: NotificationStore?
     private var systemControls: SystemControlsStore?
     private var modesStore: ModesStore?
+    private var statStore: StatStore?
     private var musicGraceTask: Task<Void, Never>?
 
     /// Copy mã OTP thì hiện peek có mã.
@@ -73,11 +74,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.systemControls = controls; self.modesStore = modes
         let controlsPage = ControlsPage(controls: controls, modes: modes)
         let hud = LevelHUDActivity(controls: controls)
+        let stat = StatStore()
+        self.statStore = stat
+        let statPage = StatPage(store: stat)
         let notifications = NotificationStore()
         self.notificationStore = notifications
         let notificationsPage = NotificationsPage(store: notifications)
         let model = IslandModel(pages: [ClockHomeActivity(calendar: calendarStore), musicPage, calendarPage, timerPage,
-                                        ClipboardPage(store: store, monitor: monitor), shelfPage, controlsPage, notificationsPage])
+                                        ClipboardPage(store: store, monitor: monitor), shelfPage, controlsPage, statPage, notificationsPage])
         model.isLeftMouseDown = { NSEvent.pressedMouseButtons & 1 != 0 }
         shelfPage.onDragOut = { [weak model] in model?.holdOpenWhileMouseDown() }
         model.dragPageID = "page.shelf"
@@ -126,6 +130,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             model?.present(focusToast, for: 2.2)
         }
         modes.start()
+        // Cắm / rút sạc / đầy pin: viền sáng quanh đảo + viên thuốc "Đang sạc · 66%" bên dưới.
+        let powerPeek = PowerPeekActivity()
+        stat.onPowerEvent = { [weak model] event, info in
+            guard UserDefaults.standard.bool(forKey: Preferences.Key.powerToastEnabled), let model else { return }
+            let fx = ChargeEffect(event: event, percent: info.percent)
+            powerPeek.state.effect = fx
+            model.present(powerPeek, for: 3.4)       // đảo dãn dọc xuống dưới notch, hiện "Đang sạc · 66%"
+            model.showCharge(fx)                     // vệt sáng chạy một lượt quanh viền
+        }
+        stat.start()
         notifications.onNew = { [weak model] item in
             guard let model else { return }
             let a = NotificationActivity(item: item)
@@ -157,7 +171,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                      guard let lock else { return }
                                      if lock.isShown { lock.hide() } else { lock.show(autoHideAfter: 60) }
                                  })
-        DebugHooks.install(model: model, nowPlaying: nowPlaying, timer: engine, lock: lock, notifications: notifications, controls: controls, modes: modes) { [weak island] in island?.snapshot(to: $0) }
+        DebugHooks.install(model: model, nowPlaying: nowPlaying, timer: engine, lock: lock, notifications: notifications, controls: controls, modes: modes, stat: stat) { [weak island] in island?.snapshot(to: $0) }
         Debug.startHeartbeat()
         Debug.log("Windify đã chạy")
     }
@@ -174,6 +188,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        nowPlaying?.stop(); systemControls?.stop(); modesStore?.stop(); notificationStore?.stop(); calendarStore?.stop(); lockScreen?.stop(); clipboardMonitor?.stop(); clipboardStore?.flush(); shelfStore?.flush(); island?.stop()
+        nowPlaying?.stop(); systemControls?.stop(); modesStore?.stop(); statStore?.stop(); notificationStore?.stop(); calendarStore?.stop(); lockScreen?.stop(); clipboardMonitor?.stop(); clipboardStore?.flush(); shelfStore?.flush(); island?.stop()
     }
 }

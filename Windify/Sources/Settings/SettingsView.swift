@@ -1,166 +1,251 @@
 import SwiftUI
-import ServiceManagement
+
+/// Cửa sổ Cài đặt kiểu "Cài đặt hệ thống" của Apple: thanh bên có ô tìm kiếm + biểu tượng màu bo góc, bên phải là thẻ tiêu đề rồi các nhóm cài đặt.
+enum SettingsPane: String, CaseIterable, Identifiable {
+    case general, appearance
+    case clipboard, music, clock, timer, calendar, stats
+    case controls, notifications, lock
+
+    var id: String { rawValue }
+
+    /// Các nhóm trong thanh bên (mỗi nhóm cách nhau một khoảng, như Apple).
+    static let groups: [[SettingsPane]] = [
+        [.general, .appearance],
+        [.clipboard, .music, .clock, .timer, .calendar, .stats],
+        [.controls, .notifications, .lock],
+    ]
+
+    var title: String {
+        switch self {
+        case .general: "Chung"
+        case .appearance: "Giao diện"
+        case .clipboard: "Clipboard"
+        case .music: "Nhạc"
+        case .clock: "Đồng hồ thế giới"
+        case .timer: "Hẹn giờ & Pomodoro"
+        case .calendar: "Lịch"
+        case .stats: "Thống kê"
+        case .controls: "Âm lượng & độ sáng"
+        case .notifications: "Thông báo"
+        case .lock: "Màn hình khóa"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .general: "gearshape.fill"
+        case .appearance: "circle.lefthalf.filled"
+        case .clipboard: "doc.on.clipboard.fill"
+        case .music: "music.note"
+        case .clock: "globe"
+        case .timer: "timer"
+        case .calendar: "calendar"
+        case .stats: "gauge.with.dots.needle.50percent"
+        case .controls: "speaker.wave.2.fill"
+        case .notifications: "bell.badge.fill"
+        case .lock: "lock.fill"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .general: Color(white: 0.55)
+        case .appearance: .blue
+        case .clipboard: .orange
+        case .music: Color(red: 1, green: 0.27, blue: 0.4)
+        case .clock: Color(red: 0.2, green: 0.55, blue: 1)
+        case .timer: Color(red: 1, green: 0.58, blue: 0.1)
+        case .calendar: Color(red: 1, green: 0.3, blue: 0.27)
+        case .stats: Color(red: 0.2, green: 0.78, blue: 0.4)
+        case .controls: .indigo
+        case .notifications: .red
+        case .lock: Color(white: 0.25)
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .general: "Khởi động cùng macOS, cách đảo mở ra khi rê chuột và thời gian hiện thông báo nhanh."
+        case .appearance: "Chọn kiểu nền cho đảo khi mở rộng: đen đặc, kính của macOS hoặc kính bẻ cong ánh sáng."
+        case .clipboard: "Lưu lịch sử những gì bạn copy, nhận diện liên kết, màu và mã OTP."
+        case .music: "Hiện bài đang phát từ mọi ứng dụng cạnh notch, kèm lời bài hát đồng bộ."
+        case .clock: "Chọn các thành phố hiện cạnh giờ địa phương trên trang đồng hồ."
+        case .timer: "Hẹn giờ đếm ngược và Pomodoro: thời lượng tập trung, nghỉ và âm báo."
+        case .calendar: "Nhắc sự kiện sắp tới ngay trên notch."
+        case .stats: "RAM hệ thống, pin kèm thời gian ước tính và báo khi cắm hoặc rút sạc."
+        case .controls: "Thanh âm lượng, độ sáng hiện trên notch thay cho HUD của macOS."
+        case .notifications: "Đưa mọi thông báo của macOS vào notch và ẩn banner gốc."
+        case .lock: "Thẻ nhạc và chế độ nghệ thuật trên màn hình khóa."
+        }
+    }
+
+    /// Từ khóa phụ cho ô tìm kiếm (ngoài tiêu đề).
+    var keywords: String {
+        switch self {
+        case .general: "khởi động đăng nhập hover rê chuột mở thu chờ thông báo nhanh launch login"
+        case .appearance: "liquid glass kính bẻ cong đen quyền ghi màn hình screen recording"
+        case .clipboard: "lịch sử copy otp ghim bộ nhớ tạm"
+        case .music: "lời bài hát lyrics lrclib spotify apple music ảnh bìa"
+        case .clock: "múi giờ thành phố world clock"
+        case .timer: "pomodoro tập trung nghỉ âm báo hết giờ"
+        case .calendar: "sự kiện nhắc lịch họp"
+        case .stats: "ram bộ nhớ pin battery sạc cắm rút"
+        case .controls: "volume brightness hud phím âm lượng độ sáng"
+        case .notifications: "banner trợ năng accessibility notification center"
+        case .lock: "lockscreen thẻ nhạc vị trí xem thử"
+        }
+    }
+
+    func matches(_ query: String) -> Bool {
+        query.isEmpty || title.localizedStandardContains(query) || keywords.localizedStandardContains(query)
+    }
+}
 
 struct SettingsView: View {
-    @AppStorage(Preferences.Key.hoverEnabled) private var hoverEnabled = true
-    @AppStorage(Preferences.Key.hoverOpenDelay) private var openDelay = 0.12
-    @AppStorage(Preferences.Key.hoverCloseDelay) private var closeDelay = 0.12
-    @AppStorage(Preferences.Key.transientSeconds) private var transientSeconds = 4.5
-    @AppStorage(Preferences.Key.clipboardEnabled) private var clipboardEnabled = true
-    @AppStorage(Preferences.Key.clipboardMaxItems) private var clipboardMax = 100
-    @AppStorage(Preferences.Key.otpPeekEnabled) private var otpPeek = true
-    @AppStorage(Preferences.Key.musicPeekEnabled) private var musicPeek = true
-    @AppStorage(Preferences.Key.lyricsEnabled) private var lyricsEnabled = true
-    @AppStorage(Preferences.Key.worldClockZones) private var zonesSetting = ""
-    @AppStorage(Preferences.Key.pomodoroFocusMinutes) private var focusMin = 25
-    @AppStorage(Preferences.Key.pomodoroShortMinutes) private var shortMin = 5
-    @AppStorage(Preferences.Key.pomodoroLongMinutes) private var longMin = 15
-    @AppStorage(Preferences.Key.pomodoroCycles) private var cycles = 4
-    @AppStorage(Preferences.Key.pomodoroAutoStart) private var autoStart = true
-    @AppStorage(Preferences.Key.timerSoundEnabled) private var timerSound = true
-    @AppStorage(Preferences.Key.calendarPeekEnabled) private var calendarPeek = true
-    @AppStorage(Preferences.Key.calendarPeekMinutes) private var calendarPeekMinutes = 10
-    @AppStorage(Preferences.Key.lockEnabled) private var lockEnabled = true
-    @AppStorage(Preferences.Key.lockMusicEnabled) private var lockMusic = true
-    @AppStorage(Preferences.Key.lockMusicY) private var lockMusicY = 0.70
-    @AppStorage(Preferences.Key.notificationsEnabled) private var notificationsEnabled = true
-    @AppStorage(Preferences.Key.hudEnabled) private var hudEnabled = true
-    @AppStorage(Preferences.Key.hudInterceptKeys) private var hudIntercept = true
-    @AppStorage(Preferences.Key.islandGlass) private var islandGlass = false
-    @AppStorage(Preferences.Key.islandLens) private var islandLens = false
-    @State private var screenAccess = ScreenBackdrop.hasPermission
-    @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
-    @State private var loginError: String?
+    /// WINDIFY_SETTINGS_PANE: mở sẵn một mục (để chụp ảnh kiểm thử).
+    @State private var selection: SettingsPane = ProcessInfo.processInfo.environment["WINDIFY_SETTINGS_PANE"].flatMap(SettingsPane.init(rawValue:)) ?? .general
+    @State private var query = ""
+
+    private var visibleGroups: [[SettingsPane]] {
+        SettingsPane.groups.map { $0.filter { $0.matches(query) } }.filter { !$0.isEmpty }
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            sidebar
+                .frame(width: 250)
+                .background(.regularMaterial)
+            Divider()
+            PaneDetail(pane: selection)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .ignoresSafeArea()
+        .frame(minWidth: 720, minHeight: 480)
+    }
+
+    private var sidebar: some View {
+        VStack(spacing: 0) {
+            SearchField(text: $query)
+                .padding(.horizontal, 12)
+                .padding(.top, 44)          // chừa chỗ cho ba nút đỏ-vàng-xanh
+                .padding(.bottom, 6)
+            List(selection: $selection) {
+                if query.isEmpty { AppHeaderRow().selectionDisabled() }
+                ForEach(Array(visibleGroups.enumerated()), id: \.offset) { _, group in
+                    Section {
+                        ForEach(group) { pane in
+                            Label { Text(pane.title).lineLimit(1) } icon: { PaneIcon(pane: pane, size: 24) }
+                                .tag(pane)
+                        }
+                    }
+                }
+            }
+            .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)
+        }
+        .onChange(of: query) { _, _ in
+            // Đang xem một mục bị lọc mất thì nhảy sang mục đầu tiên còn lại.
+            if let first = visibleGroups.first?.first, !visibleGroups.joined().contains(selection) { selection = first }
+        }
+    }
+}
+
+/// Ô tìm kiếm bo tròn như trong Cài đặt hệ thống.
+private struct SearchField: View {
+    @Binding var text: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Tìm kiếm", text: $text).textFieldStyle(.plain)
+            if !text.isEmpty {
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                    .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(Capsule().fill(.quaternary))
+    }
+}
+
+/// Biểu tượng bo góc nền màu, chữ trắng, như các mục trong Cài đặt hệ thống.
+struct PaneIcon: View {
+    let pane: SettingsPane
+    let size: CGFloat
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
+            .fill(pane.color.gradient)
+            .frame(width: size, height: size)
+            .overlay {
+                Image(systemName: pane.symbol)
+                    .font(.system(size: size * 0.52, weight: .medium))
+                    .foregroundStyle(.white)
+            }
+    }
+}
+
+/// Hàng đầu thanh bên, giống hàng tài khoản Apple.
+private struct AppHeaderRow: View {
+    var body: some View {
+        HStack(spacing: 10) {
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .fill(LinearGradient(colors: [Color(white: 0.16), .black], startPoint: .top, endPoint: .bottom))
+                .frame(width: 44, height: 44)
+                .overlay {
+                    Capsule().fill(.white.opacity(0.92)).frame(width: 26, height: 9).offset(y: -6)
+                }
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Windify").font(.system(size: 14, weight: .semibold))
+                Text("Đảo động cho notch").font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 6)
+    }
+}
+
+/// Thẻ tiêu đề đầu mỗi mục: biểu tượng lớn, tên, mô tả.
+struct PaneHeader: View {
+    let pane: SettingsPane
+
+    var body: some View {
+        VStack(spacing: 8) {
+            PaneIcon(pane: pane, size: 64)
+            Text(pane.title).font(.system(size: 22, weight: .bold))
+            Text(pane.summary)
+                .font(.callout).foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 440)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 14)
+    }
+}
+
+private struct PaneDetail: View {
+    let pane: SettingsPane
 
     var body: some View {
         Form {
-            Section("Chung") {
-                Toggle("Khởi động cùng macOS", isOn: Binding(
-                    get: { launchAtLogin },
-                    set: { setLaunchAtLogin($0) }))
-                if let loginError { Text(loginError).font(.caption).foregroundStyle(.red) }
-            }
-            Section("Giao diện") {
-                Picker("Liquid Glass cho đảo khi mở rộng", selection: Binding(
-                    get: { islandLens ? "lens" : (islandGlass ? "system" : "off") },
-                    set: { v in islandLens = (v == "lens"); islandGlass = (v == "system") })) {
-                    Text("Tắt (đen đặc)").tag("off")
-                    Text("Kính của macOS").tag("system")
-                    Text("Kính bẻ cong (tự dựng)").tag("lens")
-                }
-                if islandLens {
-                    LabeledContent("Quyền Ghi màn hình") {
-                        if screenAccess { Label("Đã cấp", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
-                        else { Button("Cấp quyền…") { ScreenBackdrop.requestPermission() } }
-                    }
-                    .onAppear { screenAccess = ScreenBackdrop.hasPermission }
-                }
-                Text("Phía trên vẫn đen để liền với notch, chuyển dần xuống nửa dưới là kính. \"Kính của macOS\" dùng vật liệu hệ thống (mờ, viền sáng). \"Kính bẻ cong\" tự chụp hình nằm sau đảo rồi bẻ cong ánh sáng ở mép trên bất kỳ hình nào; cần quyền Ghi màn hình, chỉ chụp lúc đảo đang mở và chỉ vùng của đảo. Chưa có quyền thì đảo giữ nền đen. Sau khi cấp quyền có thể phải chạy lại Windify.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section("Hover") {
-                Toggle("Mở đảo khi rê chuột vào notch", isOn: $hoverEnabled)
-                LabeledContent("Chờ trước khi mở: \(openDelay, format: .number.precision(.fractionLength(2)))s") {
-                    Slider(value: $openDelay, in: 0...0.6)
-                }.disabled(!hoverEnabled)
-                LabeledContent("Chờ trước khi thu: \(closeDelay, format: .number.precision(.fractionLength(2)))s") {
-                    Slider(value: $closeDelay, in: 0...1.0)
-                }.disabled(!hoverEnabled)
-            }
-            Section("Clipboard") {
-                Toggle("Lưu lịch sử clipboard", isOn: $clipboardEnabled)
-                Stepper("Giữ tối đa \(clipboardMax) mục (không tính mục ghim)", value: $clipboardMax, in: 10...500, step: 10)
-                    .disabled(!clipboardEnabled)
-                Toggle("Hiện mã OTP trên notch khi vừa copy", isOn: $otpPeek).disabled(!clipboardEnabled)
-                Text("Mục do trình quản lý mật khẩu đánh dấu \"bí mật\" sẽ không được lưu.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section("Nhạc") {
-                Toggle("Hiện ảnh bìa và thanh nhạc cạnh notch khi đang phát", isOn: $musicPeek)
-                Toggle("Tải lời bài hát (LRCLIB)", isOn: $lyricsEnabled)
-                Text("Đọc nhạc từ mọi ứng dụng (Spotify, Apple Music, trình duyệt...). Lời tải từ lrclib.net, chỉ gửi tên bài và nghệ sĩ.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section("Đồng hồ thế giới") {
-                let zones = WorldClock.decode(zonesSetting)
-                ForEach(zones, id: \.self) { z in
-                    HStack {
-                        Text(WorldClock.city(z)); Text(z).font(.caption).foregroundStyle(.secondary)
-                        Spacer()
-                        Button { zonesSetting = WorldClock.encode(zones.filter { $0 != z }) } label: { Image(systemName: "minus.circle") }
-                            .buttonStyle(.borderless)
-                    }
-                }
-                Picker("Thêm thành phố", selection: Binding(get: { "" }, set: { id in
-                    guard !id.isEmpty, !zones.contains(id) else { return }
-                    zonesSetting = WorldClock.encode(zones + [id])
-                })) {
-                    Text("Chọn…").tag("")
-                    ForEach(Self.allZones, id: \.self) { Text("\(WorldClock.city($0))  (\($0))").tag($0) }
-                }
-                Text("Trang đồng hồ hiện tối đa 3 thành phố đầu tiên.").font(.caption).foregroundStyle(.secondary)
-            }
-            Section("Hẹn giờ & Pomodoro") {
-                Stepper("Tập trung \(focusMin) phút", value: $focusMin, in: 1...120)
-                Stepper("Nghỉ ngắn \(shortMin) phút", value: $shortMin, in: 1...60)
-                Stepper("Nghỉ dài \(longMin) phút", value: $longMin, in: 1...90)
-                Stepper("Nghỉ dài sau \(cycles) phiên tập trung", value: $cycles, in: 2...8)
-                Toggle("Tự bắt đầu phiên kế tiếp", isOn: $autoStart)
-                Toggle("Phát âm báo khi hết giờ", isOn: $timerSound)
-            }
-            Section("Lịch") {
-                Toggle("Hiện peek khi sắp có sự kiện", isOn: $calendarPeek)
-                Stepper("Báo trước \(calendarPeekMinutes) phút", value: $calendarPeekMinutes, in: 1...60).disabled(!calendarPeek)
-                Text("Cấp quyền đọc Lịch bằng nút trong trang Lịch của đảo. Sự kiện đã từ chối và đã hủy không hiện.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section("Màn hình khóa") {
-                Toggle("Hiện Windify trên màn hình khóa", isOn: $lockEnabled)
-                Toggle("Thẻ nhạc + chế độ nghệ thuật trên màn hình khóa", isOn: $lockMusic).disabled(!lockEnabled)
-                LabeledContent("Vị trí thẻ nhạc: \(Int(lockMusicY * 100))% từ mép trên") { Slider(value: $lockMusicY, in: 0.1...0.9) }.disabled(!lockEnabled)
-                Text("Dùng menu ▸ \"Xem thử màn hình khóa\" để xem và chỉnh vị trí mà không cần khóa máy. Lớp phủ dùng API riêng của macOS (SkyLight).")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section("Thông báo hệ thống") {
-                Toggle("Hiện thông báo trên notch và ẩn banner gốc", isOn: $notificationsEnabled)
-                LabeledContent("Quyền Trợ năng (Accessibility)") {
-                    if AccessibilityPermission.isTrusted { Label("Đã cấp", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
-                    else { Button("Cấp quyền…") { AccessibilityPermission.requestPrompt() } }
-                }
-                Text("Windify đọc banner qua Trợ năng rồi đẩy banner gốc ra ngoài màn hình. Banner được giữ ẩn khoảng 12 giây sau thông báo mới nhất, sau đó Trung tâm thông báo trở lại bình thường. Nếu banner không hiện lại, dùng menu ▸ \"Khôi phục Notification Center\".")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section("Âm lượng & độ sáng") {
-                Toggle("Hiện thanh mức trên notch", isOn: $hudEnabled)
-                Toggle("Chặn phím âm lượng/độ sáng để ẩn HUD của macOS", isOn: $hudIntercept).disabled(!hudEnabled)
-                Text("Cần quyền Trợ năng. Giữ Shift+Option khi bấm để chỉnh từng nấc nhỏ. Tắt mục này nếu phím bấm hoạt động lạ, macOS sẽ tự xử lý phím như bình thường.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section("Thông báo nhanh") {
-                LabeledContent("Hiện trong: \(transientSeconds, format: .number.precision(.fractionLength(1)))s") {
-                    Slider(value: $transientSeconds, in: 2...10)
-                }
-            }
-            Section {
-                Text("Windify chỉ hiện trên màn hình built-in có notch.").font(.caption).foregroundStyle(.secondary)
+            Section { PaneHeader(pane: pane) }
+            switch pane {
+            case .general: GeneralPane()
+            case .appearance: AppearancePane()
+            case .clipboard: ClipboardPane()
+            case .music: MusicPane()
+            case .clock: ClockPane()
+            case .timer: TimerPane()
+            case .calendar: CalendarPane()
+            case .stats: StatsPane()
+            case .controls: ControlsPane()
+            case .notifications: NotificationsPane()
+            case .lock: LockPane()
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460, height: 1200)
-    }
-
-    private static let allZones: [String] = TimeZone.knownTimeZoneIdentifiers
-        .filter { $0.contains("/") && !$0.hasPrefix("Etc/") }
-        .sorted { WorldClock.city($0) < WorldClock.city($1) }
-
-    private func setLaunchAtLogin(_ on: Bool) {
-        do {
-            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-            launchAtLogin = SMAppService.mainApp.status == .enabled
-            loginError = nil
-        } catch {
-            launchAtLogin = false
-            loginError = "Không đổi được: \(error.localizedDescription)"
-        }
+        .contentMargins(.top, 28, for: .scrollContent)
+        .id(pane)          // đổi mục thì dựng lại, cuộn về đầu
     }
 }

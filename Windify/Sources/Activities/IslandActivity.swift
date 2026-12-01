@@ -9,6 +9,10 @@ protocol IslandActivity: AnyObject {
     var priority: Int { get }
     /// Bề ngang thêm ở MỖI bên notch khi thu gọn (peek).
     var peekExtraWidth: CGFloat { get }
+    /// Chiều cao thêm DƯỚI notch khi thu gọn (peek dọc: đảo dãn xuống, bề ngang giữ nguyên; thường đi kèm peekExtraWidth = 0).
+    var peekExtraHeight: CGFloat { get }
+    /// Nội dung vùng thêm bên dưới notch (cao `peekExtraHeight`).
+    func below() -> AnyView
     /// Kích thước vùng nội dung khi mở rộng (chưa tính dải notch ở trên).
     var expandedSize: CGSize { get }
     /// Biểu tượng SF Symbol hiện trên tab (chỉ dùng cho các trang cố định).
@@ -26,6 +30,8 @@ extension IslandActivity {
     func canSwipe(toward direction: Int) -> Bool { true }
     var symbol: String { "circle.fill" }
     var peekExtraWidth: CGFloat { 44 }
+    var peekExtraHeight: CGFloat { 0 }
+    func below() -> AnyView { AnyView(EmptyView()) }
     func leading() -> AnyView { AnyView(EmptyView()) }
     func trailing() -> AnyView { AnyView(EmptyView()) }
 }

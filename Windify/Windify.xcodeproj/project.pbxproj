@@ -22,7 +22,7 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		915ACDDCA1BB2AD0CAC15C8C /* Exceptions for "Sources" folder in "Windify" target */ = {
+		915ACDDCA1BB2AD0CAC15C8C /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				App/Info.plist,
@@ -35,13 +35,21 @@
 		66B8B0E3FB38CDB41A6D2188 /* Sources */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
-				915ACDDCA1BB2AD0CAC15C8C /* Exceptions for "Sources" folder in "Windify" target */,
+				915ACDDCA1BB2AD0CAC15C8C /* PBXFileSystemSynchronizedBuildFileExceptionSet */,
+			);
+			explicitFileTypes = {
+			};
+			explicitFolders = (
 			);
 			path = Sources;
 			sourceTree = "<group>";
 		};
 		95E46466BBD00D0BD61C42C5 /* Tests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
 			path = Tests;
 			sourceTree = "<group>";
 		};

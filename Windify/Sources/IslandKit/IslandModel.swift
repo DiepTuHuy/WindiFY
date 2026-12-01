@@ -40,6 +40,9 @@ final class IslandModel {
     private(set) var pointerInside = false
     /// true khi lần đổi phase gần nhất làm đảo to ra (dùng để chọn spring: phình có nảy, thu không nảy).
     private(set) var growing = true
+    /// Hiệu ứng cắm / rút sạc đang hiện (viền sáng + viên thuốc dưới đảo), nil = không có.
+    private(set) var chargeEffect: ChargeEffect?
+    @ObservationIgnored private var chargeTask: Task<Void, Never>?
     var geometry: NotchGeometry?
 
     let center = ActivityCenter()
@@ -161,7 +164,7 @@ final class IslandModel {
             return notch
         case .peek:
             let extra = center.current?.peekExtraWidth ?? 0
-            return CGSize(width: notch.width + 2 * extra, height: notch.height)
+            return CGSize(width: notch.width + 2 * extra, height: notch.height + (center.current?.peekExtraHeight ?? 0))
         case .expanded:
             let c = (expandedActivity ?? home).expandedSize
             // Header (tab + cài đặt) luôn vẽ khi mở rộng, kể cả với activity không phải trang, nên luôn chừa đủ chỗ.
@@ -227,6 +230,13 @@ final class IslandModel {
             if self.phase != .expanded { self.settle() }
             else if self.expandedActivity?.id == id { self.expandedActivity = self.center.current ?? self.home }
         }
+    }
+
+    /// Chạy viền sáng một lượt quanh đảo (`ChargeGlow` tự vẽ một vệt rồi thôi); `seconds` là thời gian giữ trạng thái trước khi xóa.
+    func showCharge(_ effect: ChargeEffect, for seconds: TimeInterval = 1.6) {
+        chargeTask?.cancel()
+        chargeEffect = effect
+        chargeTask = schedule(after: seconds) { [weak self] in self?.chargeEffect = nil }
     }
 
     /// Thông báo: mở đảo ra hẳn để đọc (thay banner của macOS), tự thu lại sau `duration` giây.

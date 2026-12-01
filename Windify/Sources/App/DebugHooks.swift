@@ -7,7 +7,7 @@ import notify
 enum DebugHooks {
     private static var tokens: [Int32] = []
 
-    static func install(model: IslandModel, nowPlaying: NowPlayingStore, timer: TimerEngine, lock: LockScreenController, notifications: NotificationStore, controls: SystemControlsStore, modes: ModesStore, snapshot: @escaping (URL) -> Void) {
+    static func install(model: IslandModel, nowPlaying: NowPlayingStore, timer: TimerEngine, lock: LockScreenController, notifications: NotificationStore, controls: SystemControlsStore, modes: ModesStore, stat: StatStore, snapshot: @escaping (URL) -> Void) {
         guard ProcessInfo.processInfo.environment["WINDIFY_DEBUG_HOOKS"] != nil else { return }
         func hook(_ name: String, _ action: @escaping @MainActor () -> Void) {
             var token: Int32 = 0
@@ -33,6 +33,11 @@ enum DebugHooks {
                                                   body: "Tối nay 7h ăn cơm nhé, nhớ mang theo ô vì dự báo có mưa lớn"))
         }
         hook("com.windify.debug.page.notifications") { model.expand(); model.select(pageID: "page.notifications") }
+        hook("com.windify.debug.settings") { model.openSettings?() }
+        hook("com.windify.debug.page.stat") { model.expand(); model.select(pageID: "page.stat") }
+        hook("com.windify.debug.power.plug") { stat.simulate(.plugged) }
+        hook("com.windify.debug.power.unplug") { stat.simulate(.unplugged) }
+        hook("com.windify.debug.power.full") { stat.simulate(.full) }
         hook("com.windify.debug.page.controls") { model.expand(); model.select(pageID: "page.controls") }
         hook("com.windify.debug.hud.volume") { _ = controls.handle(key: .volumeUp, isDown: true, fine: false) }
         hook("com.windify.debug.hud.volume.down") { _ = controls.handle(key: .volumeDown, isDown: true, fine: false) }

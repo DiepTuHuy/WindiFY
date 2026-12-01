@@ -34,7 +34,7 @@ final class NotificationStore {
             for sig in [SIGTERM, SIGINT] {
                 signal(sig, SIG_IGN)
                 let src = DispatchSource.makeSignalSource(signal: sig, queue: .main)
-                src.setEventHandler { [reader] in reader.restoreNow(); FocusMonitor.terminateChildren(); exit(0) }
+                src.setEventHandler { [reader] in reader.restoreNow(); FocusMonitor.terminateChildren(); MediaRemoteAdapter.terminateStream(); exit(0) }
                 src.resume()
                 signalSources.append(src)
             }
