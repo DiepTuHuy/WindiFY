@@ -142,11 +142,11 @@ private struct MusicPageView: View {
         [i.artist, i.album].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    /// Dòng lời đang hát, hiện dưới tên bài khi chưa mở khung lời.
+    /// Dòng lời đang hát, hiện dưới tên bài khi chưa mở khung lời. Đọc `store.lyricIndex` (hẹn giờ chính xác), không cần TimelineView.
     @ViewBuilder private var miniLyric: some View {
-        TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
-            let lines = store.lyrics.syncedLines
-            if let i = store.currentLyricIndex(at: ctx.date), !lines[i].text.isEmpty {
+        let lines = store.lyrics.syncedLines
+        Group {
+            if let i = store.lyricIndex, lines.indices.contains(i), !lines[i].text.isEmpty {
                 Text(lines[i].text).id(i)
                     .font(.system(size: 12, weight: .medium)).foregroundStyle(glass ? store.accent.mix(with: .white, by: 0.55) : store.accent).lineLimit(1)
                     .transition(.blurReplace)
@@ -154,7 +154,7 @@ private struct MusicPageView: View {
                 Text(" ").font(.system(size: 12))
             }
         }
-        .animation(.smooth(duration: 0.25), value: store.currentLyricIndex())
+        .animation(.smooth(duration: 0.2), value: store.lyricIndex)
     }
 
     private func progress(_ info: NowPlayingInfo) -> some View {
@@ -292,13 +292,10 @@ struct SyncedLyrics: View {
     var lineSpacing: CGFloat = 12
 
     var body: some View {
-        // TimelineView chỉ tính dòng hiện tại; danh sách (mọi dòng, mỗi dòng có blur) là view Equatable nên chỉ được dựng lại
-        // khi dòng hiện tại đổi (vài giây một lần), không phải 4 lần mỗi giây.
-        TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
-            SyncedLyricsList(store: store, lines: lines, current: store.currentLyricIndex(at: ctx.date),
-                             fontSize: fontSize, lineSpacing: lineSpacing)
-                .equatable()
-        }
+        // Dòng hiện tại do `NowPlayingStore` hẹn giờ chính xác (đổi đúng lúc tới dòng kế, không lấy mẫu 4 lần/giây như trước: chậm tới 0,25s và vẫn
+        // ăn CPU lúc không có gì đổi). Danh sách (mọi dòng, mỗi dòng có blur) là view Equatable nên chỉ dựng lại khi dòng hiện tại đổi.
+        SyncedLyricsList(store: store, lines: lines, current: store.lyricIndex, fontSize: fontSize, lineSpacing: lineSpacing)
+            .equatable()
     }
 }
 
@@ -332,7 +329,7 @@ private struct SyncedLyricsList: View, Equatable {
                     }
                     Color.clear.frame(height: 80)
                 }
-                .animation(.smooth(duration: 0.35), value: current)
+                .animation(.smooth(duration: 0.26), value: current)
             }
             .scrollIndicators(.hidden)
             .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.18),
@@ -340,7 +337,7 @@ private struct SyncedLyricsList: View, Equatable {
                                  startPoint: .top, endPoint: .bottom))
             .onChange(of: current) { _, new in
                 guard let new else { return }
-                withAnimation(.smooth(duration: 0.5)) { proxy.scrollTo(new, anchor: UnitPoint(x: 0.5, y: 0.32)) }
+                withAnimation(.smooth(duration: 0.32)) { proxy.scrollTo(new, anchor: UnitPoint(x: 0.5, y: 0.32)) }
             }
         }
     }

@@ -147,3 +147,66 @@ final class MusicIslandTests: XCTestCase {
         XCTAssertFalse(store.isPlaying)
     }
 }
+
+@MainActor
+final class LyricSchedulerTests: XCTestCase {
+    private let lines = [LyricLine(time: 5, text: "a"), LyricLine(time: 10, text: "b"), LyricLine(time: 15, text: "c")]
+
+    func testNextDelayCountsDownToTheNextLineMinusLead() {
+        let lead = NowPlayingStore.lyricLead
+        XCTAssertEqual(NowPlayingStore.nextLyricDelay(lines: lines, position: 0, rate: 1)!, 5 - lead, accuracy: 1e-9)        // chưa tới dòng đầu
+        XCTAssertEqual(NowPlayingStore.nextLyricDelay(lines: lines, position: 4.8, rate: 1)!, 10 - lead - 4.8, accuracy: 1e-9) // đã vào dòng 0 nhờ lead
+        XCTAssertEqual(NowPlayingStore.nextLyricDelay(lines: lines, position: 12, rate: 1)!, 15 - lead - 12, accuracy: 1e-9)
+        XCTAssertNil(NowPlayingStore.nextLyricDelay(lines: lines, position: 20, rate: 1))                                      // hết lời
+        XCTAssertNil(NowPlayingStore.nextLyricDelay(lines: [], position: 0, rate: 1))
+    }
+
+    func testRateScalesTheDelay() {
+        let one = NowPlayingStore.nextLyricDelay(lines: lines, position: 0, rate: 1)!
+        let two = NowPlayingStore.nextLyricDelay(lines: lines, position: 0, rate: 2)!
+        XCTAssertEqual(two, one / 2, accuracy: 1e-9)
+    }
+
+    private func playing(elapsed: Double) -> NowPlayingInfo {
+        NowPlayingInfo(payload: ["title": "T", "playing": true, "duration": 100.0, "elapsedTime": elapsed, "playbackRate": 1.0, "bundleIdentifier": "b"])!
+    }
+
+    func testIndexAdvancesExactlyOnTimeWithoutPolling() async throws {
+        let store = NowPlayingStore(adapter: nil, lyricsService: LyricsService(directory: nil))
+        store.lyricsEnabled = { false }
+        store.apply(info: playing(elapsed: 0), artwork: nil)
+        store.setLyrics(.synced([LyricLine(time: 0.5, text: "a"), LyricLine(time: 0.9, text: "b"), LyricLine(time: 60, text: "c")]))
+        XCTAssertNil(store.lyricIndex)                                   // 0 + lead(0,3) < 0,5
+        try await Task.sleep(for: .milliseconds(330))                    // dòng a tới giờ ở ~0,2s
+        XCTAssertEqual(store.lyricIndex, 0)
+        try await Task.sleep(for: .milliseconds(450))                    // dòng b tới giờ ở ~0,6s
+        XCTAssertEqual(store.lyricIndex, 1)
+    }
+
+    func testSeekJumpsImmediatelyAndPauseStopsTheClock() async throws {
+        let store = NowPlayingStore(adapter: nil, lyricsService: LyricsService(directory: nil))
+        store.lyricsEnabled = { false }
+        store.apply(info: playing(elapsed: 0), artwork: nil)
+        store.setLyrics(.synced([LyricLine(time: 1, text: "a"), LyricLine(time: 20, text: "b"), LyricLine(time: 40, text: "c")]))
+        store.seek(to: 25)
+        XCTAssertEqual(store.lyricIndex, 1)                              // tua: nhảy ngay, không chờ nhịp kế
+        store.seek(to: 39.5)                                             // gần dòng c (40 - lead 0,3 = 39,7)
+        XCTAssertEqual(store.lyricIndex, 1)
+        store.togglePlayPause()                                          // tạm dừng: bộ hẹn giờ phải dừng
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(store.lyricIndex, 1)
+        store.togglePlayPause()                                          // phát lại: tới dòng c trong ~0,2s
+        try await Task.sleep(for: .milliseconds(350))
+        XCTAssertEqual(store.lyricIndex, 2)
+    }
+
+    func testLyricsLoadedAfterTheTrackStartAreSyncedToThePosition() {
+        let store = NowPlayingStore(adapter: nil, lyricsService: LyricsService(directory: nil))
+        store.lyricsEnabled = { false }
+        store.apply(info: playing(elapsed: 12), artwork: nil)
+        store.setLyrics(.synced(lines))                                  // lời tải về trễ: phải khớp vị trí hiện tại ngay
+        XCTAssertEqual(store.lyricIndex, 1)
+        store.setLyrics(.notFound)
+        XCTAssertNil(store.lyricIndex)
+    }
+}

@@ -9,6 +9,9 @@ final class NowPlayingStore {
     private(set) var artwork: NSImage?
     private(set) var accent: Color = .white
     private(set) var lyrics: LyricsState = .idle
+    /// Dòng lời đang hát (đã cộng `lyricLead`). Cập nhật bằng bộ hẹn giờ CHÍNH XÁC tới thời điểm dòng kế (không còn hỏi 4 lần/giây),
+    /// nên giao diện chỉ vẽ lại đúng lúc đổi dòng và dòng mới hiện ngay khi tới giờ.
+    private(set) var lyricIndex: Int?
     /// Đang xem lời (trang nhạc to ra).
     var lyricsVisible = false
 
@@ -18,6 +21,7 @@ final class NowPlayingStore {
     @ObservationIgnored private var lyricsTask: Task<Void, Never>?
     @ObservationIgnored private var lastTrackKey: String?
     @ObservationIgnored private var colorTask: Task<Void, Never>?
+    @ObservationIgnored private var lyricClock: Task<Void, Never>?
     @ObservationIgnored var lyricsEnabled: () -> Bool = { UserDefaults.standard.bool(forKey: Preferences.Key.lyricsEnabled) }
 
     var isPlaying: Bool { info?.playing == true }
@@ -52,6 +56,7 @@ final class NowPlayingStore {
             if new == nil { setArtwork(nil) }
             loadLyrics()
         }
+        resyncLyrics()          // mốc phát đổi (adapter báo lại vị trí, tua, tạm dừng, đổi bài): tính lại dòng và hẹn lại giờ
         if isPlaying != wasPlaying { onPlayingChange?(isPlaying) }
     }
 
@@ -76,18 +81,18 @@ final class NowPlayingStore {
     // MARK: Lời
     private func loadLyrics() {
         lyricsTask?.cancel()
-        guard let info, lyricsEnabled() else { lyrics = .idle; lastTrackKey = nil; return }
+        guard let info, lyricsEnabled() else { setLyrics(.idle); lastTrackKey = nil; return }
         if info.trackKey == lastTrackKey { return }
         lastTrackKey = info.trackKey
-        lyrics = .loading
+        setLyrics(.loading)
         let (t, a, al, d) = (info.title, info.artist, info.album, info.duration)
         let key = info.trackKey
         lyricsTask = Task { [weak self, lyricsService] in
             let r = await lyricsService.lyrics(title: t, artist: a, album: al, duration: d)
             guard !Task.isCancelled, let self, self.info?.trackKey == key else { return }
-            if let s = r?.synced { self.lyrics = .synced(s) }
-            else if let p = r?.plain { self.lyrics = .plain(p) }
-            else { self.lyrics = .notFound }
+            if let s = r?.synced { self.setLyrics(.synced(s)) }
+            else if let p = r?.plain { self.setLyrics(.plain(p)) }
+            else { self.setLyrics(.notFound) }
             Debug.log("lời: \(t) → \(self.lyrics.debugName)")
         }
     }
@@ -95,9 +100,50 @@ final class NowPlayingStore {
     // MARK: Vị trí
     func position(at date: Date = .now) -> Double { info?.position(at: date) ?? 0 }
 
-    /// Dòng lời đang hát (đã cộng một chút trước để chữ hiện kịp lúc).
+    /// Cho dòng lời hiện SỚM hơn mốc trong file LRC chừng này (giây) để chữ kịp hiện trước khi hát (đã tăng từ 0,25 lên 0,30 cùng với việc rút ngắn animation).
+    nonisolated static let lyricLead = 0.30
+    /// Tối đa bao lâu bộ hẹn giờ ngủ một mạch (giây): dù adapter không báo gì thì vẫn tính lại định kỳ (phòng trôi nhịp).
+    nonisolated static let lyricMaxSleep = 2.0
+
+    /// Dòng lời đang hát (đã cộng một chút trước để chữ hiện kịp lúc), tính trực tiếp từ vị trí phát.
     func currentLyricIndex(at date: Date = .now) -> Int? {
-        LRCParser.index(in: lyrics.syncedLines, at: position(at: date) + 0.25)
+        LRCParser.index(in: lyrics.syncedLines, at: position(at: date) + Self.lyricLead)
+    }
+
+    /// Số giây (theo đồng hồ thật) tới lúc dòng lời đổi tiếp theo; nil nếu đã hết lời. Thuần hàm nên kiểm thử được.
+    nonisolated static func nextLyricDelay(lines: [LyricLine], position: Double, rate: Double, lead: Double = lyricLead) -> Double? {
+        let current = LRCParser.index(in: lines, at: position + lead)
+        let next = (current ?? -1) + 1
+        guard lines.indices.contains(next) else { return nil }
+        return max(0, (lines[next].time - lead - position) / max(rate, 0.1))
+    }
+
+    func setLyrics(_ new: LyricsState) {
+        lyrics = new
+        resyncLyrics()
+    }
+
+    /// Tính lại dòng đang hát và hẹn đúng giờ đổi dòng kế tiếp. Gọi mỗi khi mốc phát hoặc lời đổi (không gọi định kỳ).
+    private func resyncLyrics() {
+        lyricClock?.cancel(); lyricClock = nil
+        let lines = lyrics.syncedLines
+        let now = Date.now
+        let idx = LRCParser.index(in: lines, at: position(at: now) + Self.lyricLead)
+        if idx != lyricIndex {
+            lyricIndex = idx
+            if Debug.enabled, let idx, lines.indices.contains(idx) {
+                // Độ trễ của lần đổi dòng so với mốc lý tưởng (mốc LRC - lead): đo độ chính xác của đồng bộ.
+                let late = (position(at: now) + Self.lyricLead - lines[idx].time) * 1000
+                Debug.log(String(format: "lời: dòng %d lúc %.2fs, trễ %.0f ms so với mốc", idx, position(at: now), late))
+            }
+        }
+        guard isPlaying, let info, let delay = Self.nextLyricDelay(lines: lines, position: position(at: now), rate: info.rate > 0 ? info.rate : 1) else { return }
+        lyricClock = Task { @MainActor [weak self] in
+            // Thức dậy hơi SỚM (12ms) vì hẹn giờ thường trễ vài chục ms khi giao diện đang vẽ; nếu còn sớm thì vòng sau hẹn lại phần còn lại.
+            try? await Task.sleep(for: .seconds(max(0.004, min(delay, Self.lyricMaxSleep) - 0.012)))
+            guard !Task.isCancelled else { return }
+            self?.resyncLyrics()
+        }
     }
 
     // MARK: Điều khiển
@@ -107,6 +153,7 @@ final class NowPlayingStore {
         i.elapsed = i.position(at: .now); i.timestamp = .now; i.playing.toggle()
         let was = isPlaying
         info = i
+        resyncLyrics()
         if isPlaying != was { onPlayingChange?(isPlaying) }
         adapter?.send(.togglePlayPause)
     }
@@ -119,6 +166,7 @@ final class NowPlayingStore {
         guard var i = info else { return }
         i.elapsed = seconds; i.timestamp = .now
         info = i
+        resyncLyrics()          // tua: lời nhảy tới dòng mới NGAY, không chờ nhịp kế
         adapter?.seek(to: seconds)
     }
 }
