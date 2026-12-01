@@ -37,6 +37,7 @@ targets:
       path: src/App/Info.plist
       properties:
         CFBundleDisplayName: Windify
+        CFBundleIconFile: AppIcon
         LSUIElement: true
         LSMinimumSystemVersion: "26.0"
         NSHumanReadableCopyright: "Windify"

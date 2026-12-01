@@ -189,12 +189,15 @@ struct PaneIcon: View {
 private struct AppHeaderRow: View {
     var body: some View {
         HStack(spacing: 10) {
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(LinearGradient(colors: [Color(white: 0.16), .black], startPoint: .top, endPoint: .bottom))
-                .frame(width: 44, height: 44)
-                .overlay {
-                    Capsule().fill(.white.opacity(0.92)).frame(width: 26, height: 9).offset(y: -6)
-                }
+            if let logo = NSImage(named: "LogoTile") {
+                // Logo của app (src/Resources/LogoTile.png: ô vuông bo 256px, đã cắt sẵn).
+                Image(nsImage: logo).resizable().interpolation(.high).frame(width: 44, height: 44)
+            } else {
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(LinearGradient(colors: [Color(white: 0.16), .black], startPoint: .top, endPoint: .bottom))
+                    .frame(width: 44, height: 44)
+                    .overlay { Capsule().fill(.white.opacity(0.92)).frame(width: 26, height: 9).offset(y: -6) }
+            }
             VStack(alignment: .leading, spacing: 1) {
                 Text("Windify").font(.system(size: 14, weight: .semibold))
                 Text("Đảo động cho notch").font(.caption).foregroundStyle(.secondary)

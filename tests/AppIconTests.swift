@@ -43,3 +43,20 @@ final class AppIconTests: XCTestCase {
         XCTAssertNotNil(icon)
     }
 }
+
+@MainActor
+final class LogoAssetTests: XCTestCase {
+    func testMenuBarIconIsATemplatePillWithLogoProportions() throws {
+        let icon = try XCTUnwrap(MenuBarController.menuBarIcon())
+        XCTAssertTrue(icon.isTemplate)                              // đơn sắc: macOS tự đổi màu theo giao diện sáng/tối
+        if NSImage(named: "MenuBarIcon") != nil {                   // có file logo trong bundle (không phải SF Symbol dự phòng)
+            XCTAssertEqual(icon.size.width / icon.size.height, 18.0 / 11.0, accuracy: 0.01)
+        }
+    }
+
+    func testBundleDeclaresTheAppIcon() {
+        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "CFBundleIconFile") as? String, "AppIcon")
+        XCTAssertNotNil(Bundle.main.url(forResource: "AppIcon", withExtension: "icns"))
+        XCTAssertNotNil(NSImage(named: "LogoTile"))
+    }
+}

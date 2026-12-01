@@ -25,7 +25,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         self.toggleLockPreview = toggleLockPreview
         self.restoreNotificationCenter = restoreNotificationCenter
         super.init()
-        item.button?.image = NSImage(systemSymbolName: "capsule.fill", accessibilityDescription: "Windify")
+        item.button?.image = Self.menuBarIcon()
         let menu = NSMenu()
         let stamp = menu.addItem(withTitle: "Build: \(Self.buildStamp)", action: nil, keyEquivalent: "")
         stamp.isEnabled = false
@@ -49,6 +49,18 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(withTitle: "Thoát Windify", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
+    }
+
+    /// Icon menu bar: viên thuốc đơn sắc theo logo (src/Resources/MenuBarIcon.png + @2x, 18x11pt). Là ảnh "template" nên macOS tự đổi màu theo
+    /// giao diện sáng/tối và khi bấm. Thiếu file thì dùng SF Symbol cũ.
+    static func menuBarIcon() -> NSImage? {
+        if let img = NSImage(named: "MenuBarIcon") {
+            img.isTemplate = true
+            img.size = NSSize(width: 18, height: 11)
+            img.accessibilityDescription = "Windify"
+            return img
+        }
+        return NSImage(systemSymbolName: "capsule.fill", accessibilityDescription: "Windify")
     }
 
     /// Giờ build của file thực thi đang chạy, để biết chắc mình đang xem đúng bản mới.
