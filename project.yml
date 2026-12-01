@@ -78,7 +78,7 @@ targets:
 schemes:
   # Scheme mặc định: chạy app KHÔNG gắn debugger. LLDB nạp ký hiệu của ~1140 framework mà mọi app SwiftUI trên macOS 27 kéo theo
   # (8,8 triệu ký hiệu, ~2,5-3 GB trong lldb-rpc-server, giữ tới khi thoát Xcode); bản thân app chỉ ~40-100 MB.
-  # Cần breakpoint thì chọn scheme "Windify-Debugger". Xem docs/ARCHITECTURE.md mục "Hiệu năng/Bộ nhớ".
+  # Cần breakpoint thì chọn scheme "Windify-Debugger".
   Windify:
     build:
       targets:

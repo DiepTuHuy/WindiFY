@@ -11,3 +11,6 @@ xcuserdata/
 
 # Packaged output (built by scripts/package.sh)
 dist/
+
+# Local-only design notes (not published)
+docs/ARCHITECTURE.md

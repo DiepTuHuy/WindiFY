@@ -90,7 +90,7 @@ To work on the code, run `xcodegen generate` in the repo root and open `Windify.
 ```
 src/          Swift source of the app (App, IslandKit, Activities, Notifications, ...)
 tests/        Unit tests (WindifyTests target)
-docs/         ARCHITECTURE.md, README images (images/), M0 experiments (spikes/)
+docs/         README images (images/), early experiments (spikes/)
 scripts/      package.sh (Release build into dist/), run-release.sh
 ThirdParty/   mediaremote-adapter (git submodule)
 project.yml   XcodeGen spec; Windify.xcodeproj is generated from it
