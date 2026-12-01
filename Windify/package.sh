@@ -8,8 +8,11 @@ DD="${TMPDIR:-/tmp}/windify-package-dd"
 
 xcodegen generate >/dev/null
 rm -rf "$DD"
+# ADHOC=1: ký ad-hoc (không cần Apple Developer team) để bản tải về chạy được trên máy khác và trên GitHub Actions.
+SIGN=()
+[ "${ADHOC:-}" = "1" ] && SIGN=(CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=)
 xcodebuild -project Windify.xcodeproj -scheme Windify -configuration Release -destination 'platform=macOS' \
-  -derivedDataPath "$DD" build 2>&1 | grep -E "error:|\*\* BUILD" || true
+  -derivedDataPath "$DD" ${SIGN[@]+"${SIGN[@]}"} build 2>&1 | grep -E "error:|\*\* BUILD" || true
 APP="$DD/Build/Products/Release/Windify.app"
 [ -d "$APP" ] || { echo "Build thất bại"; exit 1; }
 

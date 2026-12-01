@@ -1,102 +1,100 @@
-# Windify
+<h1 align="center">Windify</h1>
 
-A "Dynamic Island" for the MacBook notch. Windify hides inside the built-in notch and expands on hover into a small set of everyday tools: clipboard history, a file shelf, now-playing with synced lyrics, timers, a calendar, system controls and notifications.
+<p align="center">
+  A Dynamic Island for the MacBook notch.<br>
+  It hides inside the notch and expands on hover into the tools you reach for all day.
+</p>
 
-It is a personal project, written natively in Swift (SwiftUI + AppKit, plus a little Metal), and modeled on apps such as Alcove and Canopy.
+<p align="center">
+  <img src="docs/images/hero.gif" alt="Windify expanding from the notch and switching between pages" width="720">
+</p>
 
-> **Screenshots and a demo GIF are coming soon.**
->
-> **Status:** work in progress. It is built for one machine (MacBook Pro, Apple Silicon, macOS 26+) and uses private macOS APIs, so it is not App Store material and is not notarized. The UI text is currently partly Vietnamese; the docs in this repo are in English except [ARCHITECTURE.md](ARCHITECTURE.md), which is a Vietnamese design log.
+<p align="center">
+  <a href="https://github.com/DiepTuHuy/WindiFY/releases/latest"><b>Download</b></a> ·
+  <a href="#features">Features</a> ·
+  <a href="#build-from-source">Build from source</a> ·
+  <a href="LICENSE">MIT License</a>
+</p>
+
+---
+
+## Download
+
+1. Open the [**Releases**](https://github.com/DiepTuHuy/WindiFY/releases/latest) page and download `Windify.zip`.
+2. Unzip it and drag **Windify.app** into your `Applications` folder.
+3. Open it. Because the app is not notarized by Apple, macOS will block the first launch:
+   go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+   Or run this once in Terminal: `xattr -dr com.apple.quarantine /Applications/Windify.app`
+4. Grant the permissions it asks for (see [Permissions](#permissions)).
+
+**Requirements:** a MacBook with a notch (Apple Silicon) running macOS 26 or later. Windify only attaches to the built-in display.
 
 ## Features
 
-The island sits in the notch and grows into one of these pages. Swipe or use the tabs to switch.
+Hover the notch to expand it. Swipe left and right, or use the tabs, to switch pages.
 
-| Page | What it does |
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/music.png" alt="Music page"><br><b>Music</b><br>Now Playing from any app, with artwork, controls and synced lyrics.</td>
+    <td width="50%"><img src="docs/images/clipboard.png" alt="Clipboard page"><br><b>Clipboard</b><br>History that recognizes links, colors, emails and one-time codes.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/shelf.png" alt="File shelf page"><br><b>File shelf</b><br>Drop files on the notch to park them, drag them back out anywhere.</td>
+    <td><img src="docs/images/timer.png" alt="Timer page"><br><b>Timer</b><br>Countdown and Pomodoro, with a live indicator beside the notch.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/calendar.png" alt="Calendar page"><br><b>Calendar</b><br>Month view and your upcoming events.</td>
+    <td><img src="docs/images/clock.png" alt="Clock page"><br><b>Clock</b><br>Local time plus a world clock.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/stat.png" alt="Stats page"><br><b>Stats</b><br>Memory usage and battery / charger status at a glance.</td>
+    <td><img src="docs/images/controls.png" alt="Controls page"><br><b>Controls</b><br>Volume and brightness (with an on-notch HUD) and quick modes like Focus and keep-awake.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/notif.png" alt="Notifications in the notch"><br><b>Notifications</b><br>System notifications appear in the notch instead of the corner banner.</td>
+    <td><br><b>Lock screen</b> <i>(experimental)</i><br>A music card with a full-screen artwork and lyrics mode.</td>
+  </tr>
+</table>
+
+The island is solid black by default. Settings has two optional looks: a glass gradient, and a lens glass that bends whatever is behind the island.
+
+## Permissions
+
+| Permission | Why |
 |---|---|
-| **Clipboard** | History of text, links, images and files. Detects links, colors, email addresses and one-time codes (OTP). Items marked as concealed by password managers are skipped. |
-| **File shelf** | Drag files onto the notch to park them. The shelf stores references (bookmarks), not copies, and you can drag files back out. |
-| **Music** | Now Playing from any app (Spotify, Apple Music, browsers, ...) with artwork, controls and a progress bar. Synced lyrics come from [LRCLIB](https://lrclib.net). |
-| **Timer** | Countdown and Pomodoro, with a live indicator next to the notch. |
-| **Clock** | Local time plus a world clock. |
-| **Calendar** | Month grid and upcoming events through EventKit. |
-| **Controls** | Volume and brightness HUD (replacing the system one) and quick modes such as Focus and keep-awake. |
-| **Notifications** | Shows system notification banners in the notch and hides the original banner. |
-| **Lock screen** *(experimental)* | A music card with a full-screen artwork and lyrics mode on the lock screen. |
+| Accessibility | Read notification text so it can be shown in the notch. |
+| Screen Recording | Only for the optional lens glass effect. |
+| Calendars | Show upcoming events (asked when you open the Calendar page). |
 
-Appearance: the island is solid black by default. Two optional settings add a glass look: `islandGlass` (black fading into Apple glass) and `islandLens` (a custom Metal and ScreenCaptureKit lens that bends the backdrop).
+## Build from source
 
-## Requirements
-
-- A MacBook with a notch (built-in display only), Apple Silicon
-- macOS 26 or later
-- Xcode, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and CMake (`brew install xcodegen cmake`)
-
-## Build and run
+You need Xcode, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and CMake: `brew install xcodegen cmake`.
 
 ```bash
 git clone --recursive https://github.com/DiepTuHuy/WindiFY.git
 cd WindiFY
 
-# 1. Build the MediaRemote adapter (needed for Now Playing)
+# Now Playing helper
 cd ThirdParty/mediaremote-adapter
 mkdir -p build && cd build && cmake .. && cmake --build . && cd ../../..
 
-# 2. Generate and open the Xcode project
+# Generate the project and build a ready-to-run app in dist/
 cd Windify
-xcodegen generate
-open Windify.xcodeproj
+ADHOC=1 ./package.sh
+open ../dist/Windify.app
 ```
 
-The project is signed with the author's Apple Development team. In `Windify/project.yml`, change `DEVELOPMENT_TEAM` to your own team (or set `CODE_SIGN_IDENTITY: "-"` for ad-hoc signing) and run `xcodegen generate` again.
+To work on the code, run `xcodegen generate` in `Windify/` and open `Windify.xcodeproj`. Set `DEVELOPMENT_TEAM` in `Windify/project.yml` to your own Apple team first.
 
-To build a Release `.app` and a zip into `dist/`, run `Windify/package.sh`.
+## Good to know
 
-Run the tests with:
-
-```bash
-xcodebuild -project Windify.xcodeproj -scheme Windify -destination 'platform=macOS' test
-```
-
-## Permissions
-
-| Permission | Used for |
-|---|---|
-| Accessibility | Reading notification text so it can be shown in the notch. |
-| Screen Recording | Only for the optional lens glass effect. |
-| Calendars | Upcoming events. Requested when you click in the Calendar page. |
-
-## How it works
-
-Each feature is a self-contained module with a data service and an island page. The island shell only knows about "activities", so features can be added or removed without touching it. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design, the experiments with private APIs, and lessons learned (in Vietnamese).
-
-```
-Windify/Sources
-├── IslandKit/       island panel, notch shape, hover, animation, lens glass
-├── Activities/      the activity protocol and queue
-├── Clipboard/  Shelf/  Music/  NowPlaying/  Lyrics/
-├── Timer/  Clock/  Calendar/  SystemControls/  Notifications/
-└── LockScreen/      SkyLight overlay (experimental)
-Spikes/              early throwaway experiments (notch, lock screen, now playing, ...)
-ThirdParty/          mediaremote-adapter (git submodule)
-```
-
-## Private APIs and caveats
-
-Windify relies on things Apple does not document, and they can break with any macOS update:
-
-- The lock screen overlay uses the private SkyLight window server API.
-- Now Playing goes through `mediaremote-adapter`, because direct MediaRemote access is blocked on recent macOS.
-- Volume and brightness keys are intercepted with an event tap so the system HUD can be replaced.
-- Notification banners are read through Accessibility, and the original banner is hidden by moving its window.
-
-The lock screen feature has not yet been verified on a real locked screen.
+Windify is a personal project that relies on undocumented macOS behavior in a few places (notification capture, the lock screen overlay, Now Playing access), so a macOS update can break individual features. The lock screen card has not been verified on a real locked screen yet. The interface text is currently partly Vietnamese.
 
 ## Credits
 
 - [ungive/mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) (BSD 3-Clause) for Now Playing access.
-- [LRCLIB](https://lrclib.net) for synced lyrics. Windify sends only the track title, artist, album and duration.
-- Inspired by Alcove and Canopy. Windify is not affiliated with either.
+- [LRCLIB](https://lrclib.net) for synced lyrics. Only the track title, artist, album and duration are sent.
+- Inspired by Alcove and Canopy. Not affiliated with either.
 
 ## License
 
