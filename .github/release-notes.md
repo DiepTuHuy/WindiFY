@@ -12,4 +12,6 @@ Windify is released under the **PolyForm Noncommercial License 1.0.0**. Personal
 
 Requires a MacBook with a notch (Apple Silicon) on macOS 26 or later.
 
+The glass effect uses private QuartzCore APIs (macOS 26 or later); if they are unavailable the app falls back to the older glass.
+
 ## Changes

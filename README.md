@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/Logo.png" alt="Windify logo" width="120">
+</p>
+
 <h1 align="center">Windify</h1>
 
 <p align="center">
