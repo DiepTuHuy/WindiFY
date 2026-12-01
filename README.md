@@ -13,7 +13,7 @@
   <a href="https://github.com/DiepTuHuy/WindiFY/releases/latest"><b>Download</b></a> ·
   <a href="#features">Features</a> ·
   <a href="#build-from-source">Build from source</a> ·
-  <a href="LICENSE">MIT License</a>
+  <a href="LICENSE">License</a>
 </p>
 
 ---
@@ -109,4 +109,11 @@ Windify is a personal project that relies on undocumented macOS behavior in a fe
 
 ## License
 
-[MIT](LICENSE) © 2026 Huy Diep
+Windify is released under the [PolyForm Noncommercial License 1.0.0](LICENSE) © 2026 Huy Diep.
+
+- **Free for personal and other non-commercial use:** use it, study it, change it and share it, as long as you keep the license and the copyright notice.
+- **Commercial use needs permission:** selling the app or a modified version, bundling it in a paid product, or using it for a business requires a separate license from the author. Open an issue or contact the author via GitHub to ask.
+
+This is a source-available license, not an OSI-approved open source license.
+
+The `ThirdParty/mediaremote-adapter` submodule is a separate project by ungive and stays under its own license (BSD 3-Clause).
