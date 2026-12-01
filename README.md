@@ -1,41 +1,71 @@
-<p align="center">
-  <img src="docs/images/Logo.png" alt="Windify logo" width="120">
-</p>
+<a id="readme-top"></a>
 
-<h1 align="center">Windify</h1>
+<!-- PROJECT SHIELDS -->
+[![Release][release-shield]][release-url]
+[![Stars][stars-shield]][stars-url]
+[![Issues][issues-shield]][issues-url]
+[![MIT License][license-shield]][license-url]
 
-<p align="center">
-  A Dynamic Island for the MacBook notch.<br>
-  It hides inside the notch and expands on hover into the tools you reach for all day.
-</p>
+<!-- PROJECT LOGO -->
+<br />
+<div align="center">
+  <a href="https://github.com/DiepTuHuy/WindiFY">
+    <img src="docs/images/Logo.png" alt="Windify logo" width="120" height="120">
+  </a>
+
+<h3 align="center">Windify</h3>
+
+  <p align="center">
+    A Dynamic Island for the MacBook notch.
+    <br />
+    It hides inside the notch and expands on hover into the tools you reach for all day.
+    <br />
+    <br />
+    <a href="https://github.com/DiepTuHuy/WindiFY/releases/latest"><strong>Download the latest release »</strong></a>
+    <br />
+    <br />
+    <a href="https://github.com/DiepTuHuy/WindiFY/issues/new">Report a bug</a>
+    &middot;
+    <a href="https://github.com/DiepTuHuy/WindiFY/issues/new">Request a feature</a>
+  </p>
+</div>
+
+<!-- TABLE OF CONTENTS -->
+<details>
+  <summary>Table of contents</summary>
+  <ol>
+    <li>
+      <a href="#about-the-project">About the project</a>
+      <ul>
+        <li><a href="#built-with">Built with</a></li>
+      </ul>
+    </li>
+    <li>
+      <a href="#getting-started">Getting started</a>
+      <ul>
+        <li><a href="#prerequisites">Prerequisites</a></li>
+        <li><a href="#installation">Installation</a></li>
+        <li><a href="#build-from-source">Build from source</a></li>
+      </ul>
+    </li>
+    <li><a href="#usage">Usage</a></li>
+    <li><a href="#permissions">Permissions</a></li>
+    <li><a href="#roadmap">Roadmap</a></li>
+    <li><a href="#contributing">Contributing</a></li>
+    <li><a href="#license">License</a></li>
+    <li><a href="#contact">Contact</a></li>
+    <li><a href="#acknowledgments">Acknowledgments</a></li>
+  </ol>
+</details>
+
+<!-- ABOUT THE PROJECT -->
+## About the project
 
 <p align="center">
   <img src="docs/images/hero.gif" alt="Windify expanding from the notch and switching between pages" width="720">
 </p>
 
-<p align="center">
-  <a href="https://github.com/DiepTuHuy/WindiFY/releases/latest"><b>Download</b></a> ·
-  <a href="#features">Features</a> ·
-  <a href="#build-from-source">Build from source</a> ·
-  <a href="LICENSE">License</a>
-</p>
-
----
-
-## Download
-
-1. Open the [**Releases**](https://github.com/DiepTuHuy/WindiFY/releases/latest) page and download `Windify.zip`.
-2. Unzip it and drag **Windify.app** into your `Applications` folder.
-3. Open it. Because the app is not notarized by Apple, macOS will block the first launch:
-   go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
-   Or run this once in Terminal: `xattr -dr com.apple.quarantine /Applications/Windify.app`
-4. Grant the permissions it asks for (see [Permissions](#permissions)).
-
-**Requirements:** a MacBook with a notch (Apple Silicon) running macOS 26 or later. Windify only attaches to the built-in display.
-
-## Features
-
-Hover the notch to expand it. Swipe left and right, or use the tabs, to switch pages.
+Windify turns the notch of a MacBook into a small control center. It stays out of the way inside the notch, grows when you hover over it, and shrinks back when you leave. Swipe left and right, or use the tabs, to switch pages.
 
 <table>
   <tr>
@@ -52,67 +82,171 @@ Hover the notch to expand it. Swipe left and right, or use the tabs, to switch p
   </tr>
   <tr>
     <td><img src="docs/images/stat.png" alt="Stats page"><br><b>Stats</b><br>Memory usage and battery / charger status at a glance.</td>
-    <td><img src="docs/images/controls.png" alt="Controls page"><br><b>Controls</b><br>Volume and brightness (with an on-notch HUD) and quick modes like Focus and keep-awake.</td>
+    <td><img src="docs/images/controls.png" alt="Controls page"><br><b>Controls</b><br>Volume and brightness (with an on-notch HUD), mic mute, keyboard lock and quick modes like Focus and keep-awake.</td>
   </tr>
   <tr>
-    <td><img src="docs/images/notif.png" alt="Notifications in the notch"><br><b>Notifications</b><br>System notifications appear in the notch instead of the corner banner.</td>
-    <td><br><b>Lock screen</b> <i>(experimental)</i><br>A music card with a full-screen artwork and lyrics mode.</td>
+    <td><img src="docs/images/notif.png" alt="Notifications in the notch"><br><b>Notifications</b><br>System notifications appear in the notch instead of the corner banner. Reply from the notch, and see the sender's avatar for messaging apps.</td>
+    <td><img src="docs/images/lockscreen-card.png" alt="Lock screen music card"><br><b>Lock screen</b> <i>(experimental)</i><br>A glass music card on the lock screen.</td>
   </tr>
 </table>
 
-The island is solid black by default. Settings has two optional looks: a glass gradient, and a lens glass that bends whatever is behind the island.
+<p align="center">
+  <img src="docs/images/lockscreen-lyrics.png" alt="Full-screen artwork and synced lyrics on the lock screen" width="640"><br>
+  <i>Full-screen artwork and synced lyrics mode</i>
+</p>
 
+The island is solid black by default. Settings has optional glass looks: a glass gradient, and a lens glass that bends whatever is behind the island.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+### Built with
+
+* [![Swift][Swift-badge]][Swift-url]
+* SwiftUI and AppKit
+* Metal and QuartzCore for the glass effects
+* [XcodeGen](https://github.com/yonaskolb/XcodeGen)
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- GETTING STARTED -->
+## Getting started
+
+### Prerequisites
+
+A MacBook with a notch (Apple Silicon) running macOS 26 or later. Windify only attaches to the built-in display.
+
+### Installation
+
+1. Open the [Releases](https://github.com/DiepTuHuy/WindiFY/releases/latest) page and download `Windify.zip`.
+2. Unzip it and drag **Windify.app** into your `Applications` folder.
+3. Open it. Because the app is not notarized by Apple, macOS will block the first launch:
+   go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+   Or run this once in Terminal:
+   ```sh
+   xattr -dr com.apple.quarantine /Applications/Windify.app
+   ```
+4. Grant the permissions it asks for (see [Permissions](#permissions)). The app is signed ad-hoc, so macOS asks for them again after each update.
+
+### Build from source
+
+You need Xcode, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and CMake.
+
+1. Install the tools
+   ```sh
+   brew install xcodegen cmake
+   ```
+2. Clone the repo with its submodule
+   ```sh
+   git clone --recursive https://github.com/DiepTuHuy/WindiFY.git
+   cd WindiFY
+   ```
+3. Build the Now Playing helper
+   ```sh
+   cd ThirdParty/mediaremote-adapter
+   mkdir -p build && cd build && cmake .. && cmake --build . && cd ../../..
+   ```
+4. Build the app into `dist/`
+   ```sh
+   ADHOC=1 scripts/package.sh
+   open dist/Windify.app
+   ```
+
+To work on the code, run `xcodegen generate` in the repo root and open `Windify.xcodeproj`. Set `DEVELOPMENT_TEAM` in `project.yml` to your own Apple team first. Run the tests with:
+
+```sh
+xcodebuild test -project Windify.xcodeproj -scheme Windify -destination 'platform=macOS'
+```
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- USAGE -->
+## Usage
+
+* **Open:** move the pointer to the notch. The island expands.
+* **Switch pages:** swipe left or right on the island, or click a tab.
+* **Shelf:** drag files toward the notch and drop them on the shelf. Drag them out again whenever you need them.
+* **Clipboard:** copy something as usual and it shows up in the Clipboard page. One-time codes also pop up briefly.
+* **Settings:** open them from the menu bar icon to choose the look (black or glass) and the lock screen options.
+
+The interface text is currently partly Vietnamese.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- PERMISSIONS -->
 ## Permissions
 
 | Permission | Why |
 |---|---|
 | Accessibility | Read notification text so it can be shown in the notch. |
-| Screen Recording | Only for the optional lens glass effect. |
+| Screen Recording | Optional. Only for sender avatars in notifications and for the legacy lens fallback. |
 | Calendars | Show upcoming events (asked when you open the Calendar page). |
 
-## Build from source
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
-You need Xcode, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and CMake: `brew install xcodegen cmake`.
+<!-- ROADMAP -->
+## Roadmap
 
-```bash
-git clone --recursive https://github.com/DiepTuHuy/WindiFY.git
-cd WindiFY
+- [x] Clipboard, file shelf, music with synced lyrics, timer, calendar, clock
+- [x] Volume and brightness HUD, quick modes, mic mute, keyboard lock
+- [x] Notifications in the notch with reply and sender avatars
+- [x] Lock screen music card with glass
+- [ ] Verify the lock screen on a real locked screen
+- [ ] English interface (currently partly Vietnamese)
+- [ ] Notarized build
 
-# Now Playing helper
-cd ThirdParty/mediaremote-adapter
-mkdir -p build && cd build && cmake .. && cmake --build . && cd ../../..
+Windify uses undocumented macOS behavior in a few places (notification capture, the lock screen overlay, Now Playing access, the glass layers), so a macOS update can break individual features.
 
-# Generate the project and build a ready-to-run app in dist/
-ADHOC=1 scripts/package.sh
-open dist/Windify.app
-```
+See the [open issues](https://github.com/DiepTuHuy/WindiFY/issues) for known problems and requests.
 
-To work on the code, run `xcodegen generate` in the repo root and open `Windify.xcodeproj`. Set `DEVELOPMENT_TEAM` in `project.yml` to your own Apple team first. Run the tests with `xcodebuild test -project Windify.xcodeproj -scheme Windify -destination 'platform=macOS'`.
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
-## Project structure
+<!-- CONTRIBUTING -->
+## Contributing
 
-```
-src/          Swift source of the app (App, IslandKit, Activities, Notifications, ...)
-tests/        Unit tests (WindifyTests target)
-docs/         README images (images/), early experiments (spikes/)
-scripts/      package.sh (Release build into dist/), run-release.sh
-ThirdParty/   mediaremote-adapter (git submodule)
-project.yml   XcodeGen spec; Windify.xcodeproj is generated from it
-dist/         Packaged app and zip (git-ignored, created by scripts/package.sh)
-```
+Contributions are welcome and make this project better for everyone.
 
-## Good to know
+1. Fork the project
+2. Create your feature branch (`git checkout -b feature/AmazingFeature`)
+3. Commit your changes (`git commit -m 'Add some AmazingFeature'`)
+4. Push to the branch (`git push origin feature/AmazingFeature`)
+5. Open a pull request
 
-Windify is a personal project that relies on undocumented macOS behavior in a few places (notification capture, the lock screen overlay, Now Playing access), so a macOS update can break individual features. The lock screen card has not been verified on a real locked screen yet. The interface text is currently partly Vietnamese.
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
-## Credits
-
-- [ungive/mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) (BSD 3-Clause) for Now Playing access.
-- [LRCLIB](https://lrclib.net) for synced lyrics. Only the track title, artist, album and duration are sent.
-- Inspired by Alcove and Canopy. Not affiliated with either.
-
+<!-- LICENSE -->
 ## License
 
-Windify is open source under the [MIT License](LICENSE) © 2026 Huy Diep. You can use, modify and redistribute it, including commercially, as long as you keep the license and copyright notice.
+Distributed under the MIT License. See [`LICENSE`](LICENSE) for more information. The `ThirdParty/mediaremote-adapter` submodule is a separate project by ungive and stays under its own license (BSD 3-Clause).
 
-The `ThirdParty/mediaremote-adapter` submodule is a separate project by ungive and stays under its own license (BSD 3-Clause).
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- CONTACT -->
+## Contact
+
+Huy Diep - [@DiepTuHuy](https://github.com/DiepTuHuy)
+
+Project link: [https://github.com/DiepTuHuy/WindiFY](https://github.com/DiepTuHuy/WindiFY)
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- ACKNOWLEDGMENTS -->
+## Acknowledgments
+
+* [ungive/mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) for Now Playing access
+* [LRCLIB](https://lrclib.net) for synced lyrics (only the track title, artist, album and duration are sent)
+* [Best-README-Template](https://github.com/othneildrew/Best-README-Template) for this README layout
+* Inspired by Alcove and Canopy. Not affiliated with either.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- MARKDOWN LINKS & IMAGES -->
+[release-shield]: https://img.shields.io/github/v/release/DiepTuHuy/WindiFY?style=for-the-badge
+[release-url]: https://github.com/DiepTuHuy/WindiFY/releases/latest
+[stars-shield]: https://img.shields.io/github/stars/DiepTuHuy/WindiFY?style=for-the-badge
+[stars-url]: https://github.com/DiepTuHuy/WindiFY/stargazers
+[issues-shield]: https://img.shields.io/github/issues/DiepTuHuy/WindiFY?style=for-the-badge
+[issues-url]: https://github.com/DiepTuHuy/WindiFY/issues
+[license-shield]: https://img.shields.io/github/license/DiepTuHuy/WindiFY?style=for-the-badge
+[license-url]: https://github.com/DiepTuHuy/WindiFY/blob/main/LICENSE
+[Swift-badge]: https://img.shields.io/badge/Swift-F05138?style=for-the-badge&logo=swift&logoColor=white
+[Swift-url]: https://www.swift.org
