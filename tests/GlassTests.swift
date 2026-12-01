@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 @testable import Windify
 
 @MainActor
@@ -85,5 +86,53 @@ final class GlassTests: XCTestCase {
         XCTAssertEqual(stops.first { $0.0 >= 0.50 }?.1 ?? 0, 1, accuracy: 0.05)               // còn đen đặc tới ~50%
         // không có bước nhảy lớn giữa hai điểm liền kề (mượt)
         for i in 1..<stops.count { XCTAssertLessThan(abs(stops[i].1 - stops[i - 1].1), 0.09) }
+    }
+}
+
+@MainActor
+final class ThumbnailLayoutTests: XCTestCase {
+    /// Ảnh quá rộng (10:1) trước đây làm khung thumbnail rộng bằng cả ảnh, tràn ra ngoài thẻ clipboard. Khung phải luôn bằng kích thước được đề xuất.
+    func testWideImageNeverStretchesItsFrame() async throws {
+        let w = 3000, h = 300
+        let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.setFillColor(CGColor(red: 0.2, green: 0.5, blue: 0.7, alpha: 1)); ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("wide-\(UUID().uuidString).png")
+        try NSBitmapImageRep(cgImage: ctx.makeImage()!).representation(using: .png, properties: [:])!.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let cell = CGSize(width: 116, height: 62)
+        _ = await Thumbnails.load(url, fill: cell)          // đã có trong cache nên lần dựng đầu đã có ảnh
+        // Đo kích thước mà FileThumbnail BÁO LẠI khi cha đề xuất đúng khung thẻ (116x62): phải đúng bằng đề xuất, không rộng theo ảnh.
+        var reported: CGSize = .zero
+        let probe = SizeProbe(record: { reported = $0 }) {
+            VStack(alignment: .leading, spacing: 6) {
+                FileThumbnail(url: url, fill: cell) { EmptyView() }.frame(maxWidth: .infinity).frame(height: 62)
+                Text("x")
+            }
+        }
+        let host = NSHostingView(rootView: probe)
+        host.frame = CGRect(origin: .zero, size: CGSize(width: 116, height: 118))
+        host.layoutSubtreeIfNeeded()
+        XCTAssertGreaterThan(reported.width, 0)
+        XCTAssertLessThanOrEqual(reported.width, 116.5)
+        XCTAssertLessThanOrEqual(reported.height, 118.5)
+        Thumbnails.purge()
+    }
+}
+
+/// Layout ghi lại kích thước con muốn có khi cha đề xuất `proposal` (dùng để kiểm bố cục thật mà không cần chụp ảnh).
+private struct SizeProbe<Content: View>: View {
+    let record: (CGSize) -> Void
+    @ViewBuilder var content: () -> Content
+    var body: some View { ProbeLayout(record: record) { content() }.frame(width: 116, height: 118) }
+}
+private struct ProbeLayout: Layout {
+    let record: (CGSize) -> Void
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let s = subviews.first?.sizeThatFits(proposal) ?? .zero
+        record(s)
+        return CGSize(width: proposal.width ?? s.width, height: proposal.height ?? s.height)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }

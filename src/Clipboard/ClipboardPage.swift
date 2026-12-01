@@ -98,6 +98,7 @@ private struct ClipCard: View {
             }
         }
         .frame(width: 138, height: 118)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))      // chốt cuối: không thứ gì (ảnh, chữ dài) tràn ra ngoài thẻ
         .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .onHover { hovering = $0 }
@@ -143,7 +144,7 @@ private struct ClipCard: View {
             if let url = store.imageURL(for: item) {
                 // Giải mã đúng cỡ khung xem trước (thẻ 138pt - lề 2x11 = 116 x 62pt), ngoài main thread.
                 FileThumbnail(url: url, fill: CGSize(width: 116, height: 62)) { EmptyView() }
-                    .frame(maxWidth: .infinity).frame(height: 62).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .frame(width: 116, height: 62).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))   // khung cố định: ảnh quá cỡ chỉ bị cắt, không làm thẻ nở ra
             }
         case .file:
             Text(item.summary).font(.system(size: 11)).lineLimit(3)

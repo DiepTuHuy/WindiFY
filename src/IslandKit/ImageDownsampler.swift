@@ -101,15 +101,17 @@ struct FileThumbnail<Fallback: View>: View {
     @State private var failed = false
 
     var body: some View {
-        ZStack {
-            if let img = image ?? Thumbnails.cached(url, fill: fill) {
-                Image(nsImage: img).resizable().scaledToFill()
-            } else if failed {
-                fallback()
-            } else {
-                Color.clear
+        // Khung LUÔN đúng bằng kích thước được đề xuất: ảnh nằm trong `overlay` rồi bị cắt (clipped), nên ảnh quá rộng/quá cao không còn làm
+        // giãn bố cục của thẻ (trước đây `scaledToFill` trần làm khung rộng bằng cả ảnh: ảnh chụp 10:1 tràn qua các thẻ bên cạnh, nút ghim/xóa lệch chỗ).
+        Color.clear
+            .overlay {
+                if let img = image ?? Thumbnails.cached(url, fill: fill) {
+                    Image(nsImage: img).resizable().scaledToFill()
+                } else if failed {
+                    fallback()
+                }
             }
-        }
+            .clipped()
         .task(id: url) {
             guard image == nil, Thumbnails.cached(url, fill: fill) == nil else { return }
             image = await Thumbnails.load(url, fill: fill)
