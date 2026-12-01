@@ -167,3 +167,19 @@ final class BannerAvatarTests: XCTestCase {
         XCTAssertNil(s.items.first { $0.id == "b" }?.avatar)       // không có avatar: dùng logo
     }
 }
+
+
+final class WidgetFilterTests: XCTestCase {
+    func testWidgetIdentifiersAreRecognised() {
+        XCTAssertTrue(BannerMatcher.isWidgetIdentifier("widget-local:com.apple.iCal:com.apple.iCal.CalendarWidgetExtension:com.apple.CalendarWidget.CalendarUpNextWidget"))
+        XCTAssertTrue(BannerMatcher.isWidgetIdentifier("widgets-overlay-view"))
+        XCTAssertTrue(BannerMatcher.isWidgetIdentifier("Widget-Local:x"))
+    }
+
+    func testRealNotificationIdentifiersAreNotWidgets() {
+        for id in ["83AFDDD2-0DF6-4A2B-AA5C-0AA5C0D783A4", "1883369245380307372", "stories.f:0x6108568a74a4bcf", "mp_v3_task_1204316_execution_501374", "title", "body"] {
+            XCTAssertFalse(BannerMatcher.isWidgetIdentifier(id), id)
+        }
+        XCTAssertFalse(BannerMatcher.isWidgetIdentifier(nil)); XCTAssertFalse(BannerMatcher.isWidgetIdentifier(""))
+    }
+}

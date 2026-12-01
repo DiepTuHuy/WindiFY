@@ -84,6 +84,9 @@ enum BannerMatcher {
         return hasTitle || hasBody
     }
 
+    /// Phần tử thuộc widget của Trung tâm thông báo (định danh dạng "widget-local:com.apple.iCal...", "widgets-overlay-view"): không bao giờ là thông báo.
+    static func isWidgetIdentifier(_ id: String?) -> Bool { id?.lowercased().hasPrefix("widget") == true }
+
     /// Khóa chống trùng: định danh có thể được app dùng lại cho thông báo khác, nên gộp cả chữ.
     static func dedupeKey(id: String, title: String, subtitle: String, body: String) -> String { "\(id)|\(title)|\(subtitle)|\(body)" }
 }
@@ -347,9 +350,11 @@ final class NotificationReader: @unchecked Sendable {
         for k in attr(el, kAXChildrenAttribute) as? [AXUIElement] ?? [] { if let s = find(k, id: id, depth: depth + 1) { return s } }
         return nil
     }
-    /// Mọi chuỗi chữ trong cây AX (theo thứ tự), tối đa 8.
+    /// Mọi chuỗi chữ trong cây AX (theo thứ tự), tối đa 8. BỎ QUA widget (Lịch "No Events Today", Đồng hồ "00:38"...): sau khi mở khóa màn hình
+    /// cửa sổ Notification Center chứa widget nhưng không có banner, và đường dự phòng đã coi chữ của widget là một "thông báo" (đã gặp).
     private func collectTexts(_ el: AXUIElement, depth: Int, into out: inout [String]) {
         if out.count >= 8 || depth > 10 { return }
+        if BannerMatcher.isWidgetIdentifier(attr(el, "AXIdentifier") as? String) { return }
         if (attr(el, kAXRoleAttribute) as? String) == "AXStaticText" {
             let t = (attr(el, kAXValueAttribute) as? String) ?? (attr(el, kAXDescriptionAttribute) as? String) ?? ""
             let trimmed = t.trimmingCharacters(in: .whitespacesAndNewlines)

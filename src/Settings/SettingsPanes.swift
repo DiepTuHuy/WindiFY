@@ -62,7 +62,7 @@ struct AppearancePane: View {
                 Text("Kính của macOS").tag("system")
                 Text("Kính bẻ cong (tự dựng)").tag("lens")
             }
-            if islandLens {
+            if islandLens, !CAGlassView.isAvailable {      // đường dự phòng (chụp màn hình): chỉ khi macOS không có lớp kính của bộ ghép hình
                 LabeledContent("Quyền Ghi màn hình") {
                     if screenAccess { Label("Đã cấp", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
                     else { Button("Cấp quyền…") { ScreenBackdrop.requestPermission() } }
@@ -71,7 +71,7 @@ struct AppearancePane: View {
             }
         }
         Section {
-            Text("Phía trên vẫn đen để liền với notch, chuyển dần xuống nửa dưới là kính. \"Kính của macOS\" dùng vật liệu hệ thống (mờ, viền sáng). \"Kính bẻ cong\" tự chụp hình nằm sau đảo rồi bẻ cong ánh sáng ở mép trên bất kỳ hình nào; cần quyền Ghi màn hình, chỉ chụp lúc đảo đang mở và chỉ vùng của đảo. Chưa có quyền thì đảo giữ nền đen. Sau khi cấp quyền có thể phải chạy lại Windify. Kính bẻ cong dùng thêm khoảng 60MB RAM khi đảo đang mở.").note()
+            Text("Phía trên vẫn đen để liền với notch, chuyển dần xuống nửa dưới là kính. \"Kính của macOS\" dùng vật liệu hệ thống (mờ, viền sáng). \"Kính bẻ cong\" bẻ cong ánh sáng ở mép và tán sắc nhẹ trên bất kỳ hình nào nằm sau đảo. Nó dùng chính bộ ghép hình của macOS nên KHÔNG cần quyền Ghi màn hình (không có chấm tím trên menu bar) và gần như không tốn RAM. Nếu phiên bản macOS này thiếu các lớp kính đó, Windify tự rơi về cách cũ: chụp màn hình vùng sau đảo (cần quyền Ghi màn hình, thêm ~60MB RAM khi đảo mở).").note()
         }
     }
 }
@@ -223,13 +223,43 @@ struct LockPane: View {
     @AppStorage(Preferences.Key.lockEnabled) private var lockEnabled = true
     @AppStorage(Preferences.Key.lockMusicEnabled) private var lockMusic = true
     @AppStorage(Preferences.Key.lockMusicY) private var lockMusicY = 0.70
+    @AppStorage(Preferences.Key.lockCardBlur) private var cardBlur = CAGlassCardView.defaultBlur
 
     var body: some View {
+        Section("Thẻ nhạc: độ mờ kính") {
+            LockCardPreviewArea()
+            LabeledContent("Độ mờ: \(cardBlur < 0.05 ? "trong suốt" : String(format: "%.1f", cardBlur))") { Slider(value: $cardBlur, in: 0...12) }
+                .disabled(!CAGlassCard.isAvailable)
+            if !CAGlassCard.isAvailable { Text("Kính bẻ cong chưa dùng được trên phiên bản macOS này nên thẻ dùng kính Apple (không chỉnh được độ mờ).").note() }
+            HStack { Spacer(); Button("Đặt lại") { cardBlur = CAGlassCardView.defaultBlur }.disabled(cardBlur == CAGlassCardView.defaultBlur) }
+        }
         Section {
             Toggle("Hiện Windify trên màn hình khóa", isOn: $lockEnabled)
             Toggle("Thẻ nhạc + chế độ nghệ thuật trên màn hình khóa", isOn: $lockMusic).disabled(!lockEnabled)
             LabeledContent("Vị trí thẻ nhạc: \(Int(lockMusicY * 100))% từ mép trên") { Slider(value: $lockMusicY, in: 0.1...0.9) }.disabled(!lockEnabled)
         }
         Section { Text("Dùng menu ▸ \"Xem thử màn hình khóa\" để xem và chỉnh vị trí mà không cần khóa máy. Lớp phủ dùng API riêng của macOS (SkyLight).").note() }
+    }
+}
+
+
+/// Khung xem thử: nền sặc sỡ có chữ và đường kẻ (để thấy rõ độ mờ) + thẻ nhạc giả. Kính lấy mẫu chính nền này vì nó nằm trong cùng cửa sổ, ngay phía sau thẻ.
+private struct LockCardPreviewArea: View {
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [Color(red: 0.98, green: 0.62, blue: 0.3), Color(red: 0.9, green: 0.3, blue: 0.5), Color(red: 0.25, green: 0.35, blue: 0.9)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            HStack(spacing: 0) {
+                ForEach(0..<28, id: \.self) { i in Rectangle().fill(i % 2 == 0 ? Color.white.opacity(0.28) : Color.clear).frame(width: 9) }
+            }
+            VStack(spacing: 22) {
+                ForEach(0..<3, id: \.self) { _ in
+                    Text("Hình nền mẫu 0123456789").font(.system(size: 20, weight: .bold)).foregroundStyle(.white)
+                }
+            }
+            LockCardPreview()
+        }
+        .frame(height: 190)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }

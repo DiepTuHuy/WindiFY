@@ -20,6 +20,10 @@ final class IslandController {
     private var lensView: LensGlassView?
     private var lensStopTask: Task<Void, Never>?
     private var lensStarting = false
+    /// Kính dựng bằng lớp backdrop của bộ ghép hình (không chụp màn hình, không cần quyền): dùng mặc định khi có; kính Metal + ScreenCaptureKit chỉ là đường dự phòng.
+    private var caGlass: CAGlassView?
+    private var caStopTask: Task<Void, Never>?
+    private var useCompositorGlass: Bool { CAGlassView.isAvailable && ProcessInfo.processInfo.environment["WINDIFY_LENS_METAL"] == nil }
 
     init(model: IslandModel) {
         self.model = model
@@ -112,7 +116,38 @@ final class IslandController {
         return lv
     }
 
+    /// Kính bằng bộ ghép hình: không có bước xin quyền, không có luồng chụp màn hình; chỉ tạo cửa sổ kính con dưới panel đảo khi đảo mở.
+    private func updateCompositorGlass() {
+        let enabled = UserDefaults.standard.bool(forKey: Preferences.Key.islandLens)
+        let want = enabled && model.phase == .expanded
+        if want {
+            caStopTask?.cancel(); caStopTask = nil
+            if caGlass == nil, let v = CAGlassView(shape: lensState) {
+                let lp = NSPanel(contentRect: lensFrame(), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+                lp.level = panel.level; lp.backgroundColor = .clear; lp.isOpaque = false; lp.hasShadow = false
+                lp.ignoresMouseEvents = true; lp.isReleasedWhenClosed = false
+                lp.collectionBehavior = panel.collectionBehavior
+                lp.contentView = v
+                lensPanel = lp; caGlass = v
+            }
+            guard let v = caGlass, let lp = lensPanel else { return }
+            if lp.parent == nil { lp.setFrame(lensFrame(), display: false); panel.addChildWindow(lp, ordered: .below); lp.orderFront(nil) }
+            v.reveal(); v.activate()
+        } else if let v = caGlass, caStopTask == nil {
+            v.fadeOutQuickly()
+            caStopTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(700))
+                guard !Task.isCancelled, let self, let v = self.caGlass else { return }
+                v.deactivate()
+                if let lp = self.lensPanel { self.panel.removeChildWindow(lp); lp.orderOut(nil); if !enabled { lp.contentView = nil } }
+                if !enabled { self.lensPanel = nil; self.caGlass = nil }
+                self.caStopTask = nil
+            }
+        }
+    }
+
     private func updateLens() {
+        if useCompositorGlass { updateCompositorGlass(); return }
         let enabled = UserDefaults.standard.bool(forKey: Preferences.Key.islandLens)
         let want = enabled && model.phase == .expanded
         if !enabled, lensStopTask == nil, lensView?.isHidden == true {
@@ -143,7 +178,7 @@ final class IslandController {
 
     /// Vùng kính: chỉ phủ phần đảo có thể chiếm (căn giữa, dán mép trên panel), nhỏ hơn panel 800x480 để bộ đệm vẽ và vùng chụp màn hình nhỏ đi nhiều.
     private func lensFrame() -> CGRect {
-        let r = LensGlassView.region
+        let r = useCompositorGlass ? CAGlassView.region : LensGlassView.region
         return CGRect(x: panel.frame.midX - r.width / 2, y: panel.frame.maxY - r.height, width: r.width, height: r.height)
     }
 

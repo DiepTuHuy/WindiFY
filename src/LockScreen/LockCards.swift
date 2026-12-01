@@ -12,6 +12,20 @@ extension View {
     }
 }
 
+/// Nền thẻ: kính bẻ cong dựng bằng bộ ghép hình (cùng kiểu với kính của đảo, không cần quyền gì); thiếu thì dùng kính Apple công khai như trước.
+struct LockCardBackground: ViewModifier {
+    let cornerRadius: CGFloat
+    /// Độ mờ do người dùng chọn (Cài đặt > Màn hình khóa).
+    @AppStorage(Preferences.Key.lockCardBlur) private var blur = CAGlassCardView.defaultBlur
+    func body(content: Content) -> some View {
+        if CAGlassCard.isAvailable, ProcessInfo.processInfo.environment["WINDIFY_NO_GLASS"] == nil {
+            content.background { CAGlassCard(cornerRadius: cornerRadius, blur: blur) }
+        } else {
+            content.lockGlass(.regular.tint(.black.opacity(0.16)), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        }
+    }
+}
+
 private let cardAnimation = Animation.smooth(duration: 0.5)
 
 private extension View {
@@ -48,7 +62,7 @@ struct LockMusicCard: View {
                 }
                 .foregroundStyle(.white)
                 .padding(16)
-                .lockGlass(.regular.tint(.black.opacity(0.16)), in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+                .modifier(LockCardBackground(cornerRadius: 30))
                 .padding(20)
             }
         }
@@ -92,5 +106,34 @@ struct LockControlButton: View {
         }
         .buttonStyle(.plain)
         .lockGlass(prominent ? .regular.interactive() : .clear.interactive(), in: Circle())
+    }
+}
+
+
+// MARK: - Bản xem thử trong Cài đặt
+
+/// Thẻ nhạc giả cùng bố cục và cùng nền kính với thẻ thật, để xem độ mờ mà không cần khóa máy. Đặt TRÊN một nền có hoa văn (do nơi gọi vẽ).
+struct LockCardPreview: View {
+    var body: some View {
+        HStack(spacing: 14) {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(LinearGradient(colors: [Color(red: 0.86, green: 0.25, blue: 0.35), Color(red: 0.32, green: 0.2, blue: 0.75)], startPoint: .bottomLeading, endPoint: .topTrailing))
+                .frame(width: 74, height: 74)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Tên bài hát").font(.system(size: 15, weight: .semibold))
+                Text("Nghệ sĩ").font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.65))
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.2)); Capsule().fill(.white.opacity(0.9)).frame(width: 90)
+                }.frame(height: 4).padding(.vertical, 3)
+                HStack(spacing: 14) {
+                    Image(systemName: "backward.fill"); Image(systemName: "pause.fill"); Image(systemName: "forward.fill")
+                }.font(.system(size: 14, weight: .bold))
+            }
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(.white)
+        .padding(16)
+        .modifier(LockCardBackground(cornerRadius: 30))
+        .frame(width: 330)
     }
 }

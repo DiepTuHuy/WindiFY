@@ -1,0 +1,89 @@
+import XCTest
+@testable import Windify
+
+@MainActor
+final class GlassTests: XCTestCase {
+    func testCompositorGlassIsAvailableOnThisMac() throws {
+        // Máy phát triển là macOS 26+: phải có đủ lớp/bộ lọc riêng của bộ ghép hình. Nếu một bản macOS sau này đổi tên, app tự rơi về đường dự phòng
+        // và test này báo để biết mà cập nhật.
+        try XCTSkipUnless(ProcessInfo.processInfo.isOperatingSystemAtLeast(OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 0)))
+        XCTAssertTrue(CAGlassView.isAvailable)
+    }
+
+    func testFilterAppliesKnownKeysAndIgnoresUnknown() throws {
+        try XCTSkipUnless(CAGlassView.isAvailable)
+        var style = CAGlassView.Style()
+        style.innerRefraction = -41; style.aberrationAmount = 5
+        style.extra = ["inputNoSuchKeyAtAll": 1]            // khóa lạ gây NSUnknownKeyException nếu ghi bừa: phải bị bỏ qua
+        let f = CAGlassView.makeGlassFilter(style)
+        XCTAssertNotNil(f)
+        XCTAssertEqual((f?.value(forKey: "inputInnerRefractionAmount") as? NSNumber)?.doubleValue, -41)
+        XCTAssertEqual((f?.value(forKey: "inputAberrationAmount") as? NSNumber)?.doubleValue, 5)
+        XCTAssertEqual(f?.value(forKey: "inputSourceSublayerName") as? String, "@0")
+        XCTAssertEqual((f?.value(forKey: "inputFaceOpacity") as? NSNumber)?.doubleValue, 0)         // kính trong, không mặt đục
+    }
+
+    func testClearGlassHasNoBlurUnlessAsked() throws {
+        try XCTSkipUnless(CAGlassView.isAvailable)
+        var clear = CAGlassView.Style(); clear.blur = 0
+        let f0 = CAGlassView.makeGlassFilter(clear)
+        XCTAssertEqual((f0?.value(forKey: "inputBlurOpacity0") as? NSNumber)?.doubleValue, 0)
+        var blurry = CAGlassView.Style(); blurry.blur = 3
+        let f1 = CAGlassView.makeGlassFilter(blurry)
+        XCTAssertEqual((f1?.value(forKey: "inputBlurOpacity0") as? NSNumber)?.doubleValue, 1)
+        XCTAssertEqual((f1?.value(forKey: "inputBlurRadius") as? NSNumber)?.doubleValue, 3)
+    }
+
+    func testIslandGlassBuildsLayersWithNamedSDFSource() throws {
+        try XCTSkipUnless(CAGlassView.isAvailable)
+        let v = CAGlassView(shape: LensShapeState())
+        XCTAssertNotNil(v)
+        let backdrop = v?.layer?.sublayers?.first
+        XCTAssertEqual(backdrop?.name, "@0")                 // bộ lọc tìm hình kính theo tên lớp con "@0"
+        XCTAssertEqual(backdrop?.sublayers?.first?.name, "@0")
+        XCTAssertEqual((backdrop?.filters as? [NSObject])?.count, 1)
+    }
+
+    func testCardGlassBuildsAndSizesToItsBounds() throws {
+        try XCTSkipUnless(CAGlassView.isAvailable)
+        let v = CAGlassCardView(cornerRadius: 30)
+        XCTAssertNotNil(v)
+        v?.frame = CGRect(x: 0, y: 0, width: 300, height: 120); v?.layout()
+        XCTAssertEqual(v?.layer?.sublayers?.first?.frame.size, CGSize(width: 300, height: 120))
+    }
+
+    func testCardBlurCanBeChangedLive() throws {
+        try XCTSkipUnless(CAGlassView.isAvailable)
+        let v = try XCTUnwrap(CAGlassCardView(cornerRadius: 30, blur: 0))
+        func blurOpacity() -> Double? {
+            ((v.layer?.sublayers?.first?.filters as? [NSObject])?.first?.value(forKey: "inputBlurOpacity0") as? NSNumber)?.doubleValue
+        }
+        XCTAssertEqual(blurOpacity(), 0)             // trong suốt
+        v.setBlur(8)
+        XCTAssertEqual(v.blur, 8); XCTAssertEqual(blurOpacity(), 1)
+        v.setBlur(0)
+        XCTAssertEqual(blurOpacity(), 0)
+    }
+
+    func testBlurPreferenceDefaultsToCardDefault() {
+        Preferences.register()
+        // Đọc MIỀN ĐĂNG KÝ (giá trị mặc định), không đọc giá trị đã lưu: máy dev có thể đã lưu giá trị riêng.
+        let registered = UserDefaults.standard.volatileDomain(forName: UserDefaults.registrationDomain)
+        XCTAssertEqual(registered[Preferences.Key.lockCardBlur] as? Double, CAGlassCardView.defaultBlur)
+    }
+
+    func testIslandGradientIsBlackAtTopClearAtBottomAndMonotonic() {
+        let stops = CAGlassView.darkenStops
+        XCTAssertEqual(stops.first?.1, 1)
+        XCTAssertLessThan(stops.last?.1 ?? 1, 0.2)               // đáy gần như chỉ còn kính (còn chút tối 12% cho chữ đọc được)
+        XCTAssertGreaterThan(stops.last?.1 ?? 0, 0.05)
+        XCTAssertEqual(stops.count, 49)                          // nhiều điểm mẫu: chuyển mượt, không thấy vạch
+        for i in 1..<stops.count { XCTAssertLessThanOrEqual(stops[i].1, stops[i - 1].1 + 1e-9) }   // chỉ giảm dần
+        // đen : kính ~ 8 : 2: điểm giữa của đoạn chuyển ở ~80% chiều cao
+        let atMid = stops.min { abs($0.0 - 0.80) < abs($1.0 - 0.80) }!.1
+        XCTAssertGreaterThan(atMid, 0.4); XCTAssertLessThan(atMid, 0.65)
+        XCTAssertEqual(stops.first { $0.0 >= 0.50 }?.1 ?? 0, 1, accuracy: 0.05)               // còn đen đặc tới ~50%
+        // không có bước nhảy lớn giữa hai điểm liền kề (mượt)
+        for i in 1..<stops.count { XCTAssertLessThan(abs(stops[i].1 - stops[i - 1].1), 0.09) }
+    }
+}

@@ -31,6 +31,7 @@ enum Preferences {
         static let hudInterceptKeys = "hudInterceptKeys"
         static let lockMusicEnabled = "lockMusicEnabled"
         static let lockMusicY = "lockMusicY"
+        static let lockCardBlur = "lockCardBlur"
         static let powerToastEnabled = "powerToastEnabled"
     }
 
@@ -64,6 +65,7 @@ enum Preferences {
             Key.hudInterceptKeys: true,
             Key.lockMusicEnabled: true,
             Key.lockMusicY: 0.70,
+            Key.lockCardBlur: 2.5,
             Key.powerToastEnabled: true,
         ])
     }
