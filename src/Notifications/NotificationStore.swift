@@ -10,6 +10,8 @@ struct NotifItem: Identifiable, Equatable {
     var date: Date
     /// Banner cho trả lời tại chỗ (app khai báo hành động "Trả lời").
     var canReply = false
+    /// Avatar người gửi (app nhắn tin); nil = dùng logo app.
+    var avatar: NSImage?
 
     /// Dòng tiêu đề gộp tiêu đề + phụ đề.
     var headline: String { subtitle.isEmpty ? title : (title.isEmpty ? subtitle : "\(title) · \(subtitle)") }
@@ -76,10 +78,23 @@ final class NotificationStore {
 
     func receive(_ raw: RawNotification, now: Date = .now) {
         guard !items.contains(where: { $0.id == raw.id }) else { return }
-        let item = NotifItem(id: raw.id, appName: raw.appName, title: raw.title, subtitle: raw.subtitle, body: raw.body, date: now, canReply: raw.replyAction != nil)
+        let item = NotifItem(id: raw.id, appName: raw.appName, title: raw.title, subtitle: raw.subtitle, body: raw.body, date: now, canReply: raw.replyAction != nil,
+                             avatar: Self.usableAvatar(raw.avatar, appName: raw.appName))
         items.insert(item, at: 0)
         if items.count > Self.maxItems { items.removeLast(items.count - Self.maxItems) }
         onNew?(item)
+    }
+
+    /// Avatar chụp từ banner chỉ dùng khi KHÁC logo app (banner của app nhắn tin có thể chỉ vẽ logo app, khi đó dùng logo gốc cho nét).
+    static func usableAvatar(_ captured: NSImage?, appName: String) -> NSImage? {
+        guard let captured else { return nil }
+        let same = BannerAvatar.looksLikeAppIcon(captured: captured, appIcon: icon(for: appName))
+        Debug.log("avatar: \(appName) -> \(same ? "giống logo app, dùng logo" : "khác logo app, dùng avatar") (chênh lệch \(BannerAvatar.differenceDescription(captured, icon(for: appName))))")
+        if Debug.enabled, let dir = ProcessInfo.processInfo.environment["WINDIFY_DATA_DIR"], let tiff = captured.tiffRepresentation,
+           let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+            try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("avatar-capture.png"))
+        }
+        return same ? nil : (BannerAvatar.circular(captured) ?? captured)
     }
 
     /// Trả lời thông báo `id`. `replier` thay được khi test.

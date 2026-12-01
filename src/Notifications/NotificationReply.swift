@@ -57,7 +57,17 @@ extension NotificationReader {
         if AXUIElementPerformAction(el, action as CFString) == .success {
             live[key] = nil; shown.remove(key)
             Debug.log("thông báo: đã đóng banner (xóa khỏi thanh bên)")
+            // Hết banner: cửa sổ NC sắp biến mất khỏi cây AX (và nếu nó còn nằm ở (-3000,-3000) thì kẹt ở đó mãi, panel và banner sau đó vô hình).
+            // Chỉ còn lúc này mới dời được: thả giữ-ẩn và trả nó về (0,0) NGAY sau khi đóng (banner đã đang thu vào).
+            if live.isEmpty { policy.release(); restoreWindowsAfterClose() }
         }
+    }
+
+    func restoreWindowsAfterClose() {
+        guard let nc = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.notificationcenterui").first else { return }
+        let app = AXUIElementCreateApplication(nc.processIdentifier)
+        for w in ncWindows(app) where position(w) != .zero { setPosition(w, .zero) }
+        offscreen = false
     }
 
     /// Đảo đã thu lại: đóng mọi banner còn sống đã hiện ở notch (gồm cả banner có nút trả lời).

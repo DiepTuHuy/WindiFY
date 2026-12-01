@@ -47,6 +47,21 @@ enum DebugHooks {
             notifications.receive(RawNotification(id: UUID().uuidString, appName: "Telegram", title: "Nam", subtitle: "",
                                                   body: "Bạn ơi, file hôm qua gửi lại giúp mình với", replyAction: "Name:Reply\nTarget:0x0\nSelector:(null)"))
         }
+        // Thông báo có avatar giả (hình tròn gradient + chữ cái): thử giao diện avatar mà không cần banner thật.
+        hook("com.windify.debug.notif.fake.avatar") {
+            // Bitmap thật (CGImage 72x72 như ảnh chụp từ banner), KHÔNG vẽ bằng drawing handler: đường vẽ khác nhau tốn RAM khác nhau.
+            let ctx = CGContext(data: nil, width: 72, height: 72, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [CGColor(red: 0.95, green: 0.45, blue: 0.55, alpha: 1), CGColor(red: 0.45, green: 0.35, blue: 0.9, alpha: 1)] as CFArray, locations: [0, 1])!
+            ctx.drawLinearGradient(grad, start: .zero, end: CGPoint(x: 72, y: 72), options: [])
+            // Nét mảnh 1px để nhìn độ nét khi hiển thị (ảnh phóng to sẽ nhòe các nét này)
+            ctx.setStrokeColor(CGColor(gray: 1, alpha: 1)); ctx.setLineWidth(1)
+            for i in stride(from: 8, to: 72, by: 8) { ctx.move(to: CGPoint(x: i, y: 0)); ctx.addLine(to: CGPoint(x: i, y: 72)) }
+            ctx.strokePath()
+            let img = NSImage(cgImage: ctx.makeImage()!, size: NSSize(width: 36, height: 36))
+            notifications.receive(RawNotification(id: UUID().uuidString, appName: "Messages", title: "Lan", subtitle: "",
+                                                  body: "Tối nay 7h ăn cơm nhé, nhớ mang theo ô", avatar: img))
+        }
         hook("com.windify.debug.sidebar.off") { notifications.debugForceClearSidebar(false) }
         hook("com.windify.debug.sidebar.on") { notifications.debugForceClearSidebar(true) }
         hook("com.windify.debug.page.notifications") { model.expand(); model.select(pageID: "page.notifications") }

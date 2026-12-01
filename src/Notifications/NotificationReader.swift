@@ -10,6 +10,8 @@ struct RawNotification: Equatable, Sendable {
     var body: String
     /// Tên đầy đủ của hành động "Trả lời" mà app khai báo cho banner (nil = banner không cho trả lời tại chỗ).
     var replyAction: String? = nil
+    /// Ô biểu tượng của banner (avatar người gửi) chụp từ cửa sổ banner; nil nếu không phải app nhắn tin / chưa có quyền Ghi màn hình.
+    var avatar: NSImage? = nil
 }
 
 /// Nhận ra hành động "Trả lời" trong danh sách AXAction của banner. Tên hành động có dạng "Name:Reply\nTarget:0x0\nSelector:(null)".
@@ -103,10 +105,10 @@ final class NotificationReader: @unchecked Sendable {
     private var observer: AXObserver?
     private var observedPID: pid_t = 0
     private var seen: [String: Date] = [:]
-    private var policy = BannerHidePolicy()
-    private var burstUntil = Date.distantPast
+    var policy = BannerHidePolicy()
+    var burstUntil = Date.distantPast
     private var lastIdleTick = Date.distantPast
-    private var offscreen = false
+    var offscreen = false
     var running = false
     private var onNew: (@Sendable (RawNotification) -> Void)?
     /// Phần tử AX của các banner đã thấy (khóa = dedupeKey), để trả lời sau đó. Chỉ dùng trên `queue`.
@@ -124,7 +126,8 @@ final class NotificationReader: @unchecked Sendable {
             guard !self.running else { return }
             self.running = true
             self.onNew = onNew
-            self.restoreWindows()      // phòng lần chạy trước bị dừng đột ngột khi đang giữ banner ngoài màn hình
+            self.restoreWindows()      // phòng lần chạy trước bị dừng đột ngột khi đang giữ banner ngoài màn hình (chưa thấy cửa sổ thì thử lại ở các vòng sau)
+            self.offscreen = true
             let t = DispatchSource.makeTimerSource(queue: self.queue)
             t.schedule(deadline: .now(), repeating: .milliseconds(30))
             t.setEventHandler { [weak self] in self?.tick() }
@@ -195,7 +198,16 @@ final class NotificationReader: @unchecked Sendable {
             let desc = attr(g, kAXDescriptionAttribute) as? String ?? ""
             let reply = ReplyAction.match(in: actionNames(g))
             live[key] = g
-            let raw = RawNotification(id: key, appName: BannerText.appName(fromDescription: desc), title: title, subtitle: subtitle, body: body, replyAction: reply)
+            let appName = BannerText.appName(fromDescription: desc)
+            var avatar: NSImage?
+            if UserDefaults.standard.bool(forKey: Preferences.Key.notificationsAvatars), BannerAvatar.isMessagingApp(appName), CGPreflightScreenCaptureAccess() {
+                // Đẩy banner gốc ra ngoài màn hình TRƯỚC khi chụp (chụp mất tới ~0,4s, không để người dùng thấy banner gốc trong lúc đó).
+                for w in windows where position(w) != offscreenPoint { setPosition(w, offscreenPoint) }
+                offscreen = true
+                avatar = captureAvatar(of: g)
+                Debug.log("avatar: \(appName) -> \(avatar != nil ? "chụp được ô biểu tượng" : "không chụp được (thiếu quyền Ghi màn hình hoặc ảnh trống)")")
+            }
+            let raw = RawNotification(id: key, appName: appName, title: title, subtitle: subtitle, body: body, replyAction: reply, avatar: avatar)
             // Chỉ ghi TÊN các hành động (Show Details, Reply, Close...), không ghi nội dung thông báo: để biết app nào cho trả lời tại chỗ.
             Debug.log("thông báo: \(raw.appName) | hành động: \(actionNames(g).map(ReplyAction.displayName)) | \(reply != nil ? "CÓ nút trả lời" : "không có nút trả lời")")
             onNew?(raw)
@@ -238,13 +250,41 @@ final class NotificationReader: @unchecked Sendable {
         }
     }
 
-    private func restoreWindows() {
+    /// Chờ banner trượt vào xong (khung đứng yên), rồi chụp ô avatar. Tối đa ~0,4s; chạy trên hàng đợi nền nên không chặn giao diện.
+    /// Chụp xong mới báo thông báo mới, nên với app nhắn tin thông báo hiện trễ chừng 0,1–0,4s.
+    private func captureAvatar(of banner: AXUIElement) -> NSImage? {
+        guard CGPreflightScreenCaptureAccess() else { return nil }
+        var last = rect(of: banner)
+        for _ in 0..<10 {
+            usleep(40_000)
+            let now = rect(of: banner)
+            if let a = last, let b = now, abs(a.minX - b.minX) < 0.5, abs(a.minY - b.minY) < 0.5 { break }
+            last = now
+        }
+        guard let frame = last else { return nil }
+        usleep(120_000)      // khung đứng yên rồi nhưng banner còn đang hiện dần (mờ/nảy): chờ thêm chút để ảnh chụp không bị nhòe
+        return BannerAvatar.capture(groupFrame: frame) ?? BannerAvatar.capture(groupFrame: rect(of: banner) ?? frame)
+    }
+
+    func rect(of el: AXUIElement) -> CGRect? {
+        guard let v = attr(el, "AXFrame") else { return nil }
+        var r = CGRect.zero
+        return AXValueGetValue(v as! AXValue, .cgRect, &r) ? r : nil
+    }
+
+    /// Trả cửa sổ Notification Center về (0,0). Cửa sổ này CHỈ có trong cây AX khi đang có banner/panel; hết banner nó biến mất khỏi AX nhưng
+    /// vẫn nằm ở chỗ cũ (đã gặp: kẹt ở (-3000,-3000), panel và banner sau đó vô hình). Nên nếu lúc gọi chưa thấy cửa sổ nào thì GIỮ cờ `offscreen`
+    /// để các vòng sau thử lại ngay khi nó xuất hiện (không "tin" rằng đã khôi phục).
+    @discardableResult
+    private func restoreWindows() -> Bool {
         guard AXIsProcessTrusted(),
-              let nc = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.notificationcenterui").first else { offscreen = false; return }
+              let nc = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.notificationcenterui").first else { return false }
         let appEl = AXUIElementCreateApplication(nc.processIdentifier)
-        for w in ncWindows(appEl) where position(w) != .zero { setPosition(w, .zero) }
-        offscreen = false
-        Debug.log("thông báo: đã trả Notification Center về (0,0)")
+        let windows = ncWindows(appEl)
+        for w in windows where position(w) != .zero { setPosition(w, .zero) }
+        offscreen = windows.isEmpty
+        if !windows.isEmpty { Debug.log("thông báo: đã trả Notification Center về (0,0)") }
+        return !windows.isEmpty
     }
 
     // MARK: AXObserver (đánh thức vòng lặp ngay khi cửa sổ NC được tạo / bị hệ thống dời)

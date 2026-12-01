@@ -3,7 +3,28 @@ import SwiftUI
 struct AppIconView: View {
     let appName: String
     var size: CGFloat = 40
+    /// Avatar người gửi (app nhắn tin): vẽ tròn thay cho logo app, kèm logo app nhỏ ở góc dưới phải (như banner của macOS).
+    var avatar: NSImage?
     var body: some View {
+        if let avatar {
+            ZStack(alignment: .bottomTrailing) {
+                // Avatar đã được cắt tròn sẵn (BannerAvatar.circular): vẽ thẳng, không dùng clipShape.
+                // Ảnh chụp từ banner chỉ có độ phân giải gốc của màn hình (36pt = 72px): vẽ lớn hơn 36pt là phải phóng to nên MỜ.
+                // Khung lớn hơn thì giữ ảnh ở đúng 36pt (1 điểm ảnh ảnh = 1 điểm ảnh màn hình), nhỏ hơn thì thu nhỏ (vẫn nét).
+                let drawn = min(size, avatar.size.width)
+                Image(nsImage: avatar).resizable().interpolation(.high).frame(width: drawn, height: drawn)
+                    .frame(width: size, height: size)
+                if size >= 34 {
+                    AppIconView(appName: appName, size: size * 0.42).offset(x: size * 0.1, y: size * 0.1)
+                }
+            }
+            .frame(width: size, height: size)
+        } else {
+            plain
+        }
+    }
+
+    private var plain: some View {
         Group {
             if let icon = NotificationStore.icon(for: appName) {
                 Image(nsImage: icon).resizable().interpolation(.high)
@@ -57,7 +78,7 @@ final class NotificationActivity: IslandActivity {
     init(item: NotifItem) { self.item = item }
 
     func leading() -> AnyView {
-        AnyView(AppIconView(appName: item.appName, size: 22).padding(.leading, 8).frame(maxWidth: .infinity, alignment: .leading))
+        AnyView(AppIconView(appName: item.appName, size: 22, avatar: item.avatar).padding(.leading, 8).frame(maxWidth: .infinity, alignment: .leading))
     }
     func trailing() -> AnyView {
         AnyView(Circle().fill(.red).frame(width: 8, height: 8).padding(.trailing, 14).frame(maxWidth: .infinity, alignment: .trailing))
@@ -91,7 +112,7 @@ private struct NotificationExpandedView: View {
         VStack(spacing: 10) {
             Button { onOpen?() } label: {
                 HStack(alignment: .top, spacing: 12) {
-                    AppIconView(appName: item.appName, size: 42)
+                    AppIconView(appName: item.appName, size: 42, avatar: item.avatar)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.appName).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(.white.opacity(0.5)).textCase(.uppercase).lineLimit(1)
                         Text(item.headline).font(.system(size: 14, weight: .semibold)).lineLimit(1)
@@ -249,7 +270,7 @@ private struct NotificationsPageView: View {
     private func row(_ it: NotifItem) -> some View {
         Button { NotificationStore.open(appNamed: it.appName) } label: {
             HStack(spacing: 10) {
-                AppIconView(appName: it.appName, size: 34)
+                AppIconView(appName: it.appName, size: 34, avatar: it.avatar)
                 VStack(alignment: .leading, spacing: 1) {
                     HStack {
                         Text(it.headline).font(.system(size: 12.5, weight: .semibold)).lineLimit(1)

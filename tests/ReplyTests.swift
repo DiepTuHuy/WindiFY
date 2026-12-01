@@ -106,3 +106,64 @@ final class CloseActionTests: XCTestCase {
         XCTAssertNil(CloseAction.match(in: []))
     }
 }
+
+final class BannerAvatarTests: XCTestCase {
+    private func solid(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, size: Int = 40) -> NSImage {
+        let img = NSImage(size: NSSize(width: size, height: size))
+        img.lockFocus(); NSColor(red: r, green: g, blue: b, alpha: 1).setFill(); NSRect(x: 0, y: 0, width: size, height: size).fill(); img.unlockFocus()
+        return img
+    }
+
+    func testMessagingAppDetection() {
+        for name in ["Messages", "Tin nhắn", "Telegram", "Zalo", "Discord", "WhatsApp", "Slack", "Signal", "LINE"] {
+            XCTAssertTrue(BannerAvatar.isMessagingApp(name), name)
+        }
+        for name in ["Calendar", "Mail", "ChatGPT", "Shopee", "Pipeline", "Thông báo", ""] {
+            XCTAssertFalse(BannerAvatar.isMessagingApp(name), name)      // "Line" chỉ khớp nguyên tên, không khớp "Pipeline"
+        }
+    }
+
+    func testIconRectIsCenteredAndLeftAligned() {
+        let r = BannerAvatar.iconRect(bannerSize: CGSize(width: 344, height: 77))
+        XCTAssertEqual(r.width, 36); XCTAssertEqual(r.midY, 38.5, accuracy: 0.6); XCTAssertLessThan(r.maxX, 58)   // trước chỗ chữ (x≈58)
+        XCTAssertGreaterThanOrEqual(BannerAvatar.iconRect(bannerSize: CGSize(width: 344, height: 20)).minY, 0)
+    }
+
+    func testSameIconIsDetectedAndDifferentAvatarIsKept() {
+        let red = solid(0.9, 0.1, 0.1), alsoRed = solid(0.88, 0.12, 0.1), blue = solid(0.1, 0.2, 0.9)
+        XCTAssertTrue(BannerAvatar.looksLikeAppIcon(captured: alsoRed, appIcon: red))
+        XCTAssertFalse(BannerAvatar.looksLikeAppIcon(captured: blue, appIcon: red))
+        XCTAssertFalse(BannerAvatar.looksLikeAppIcon(captured: blue, appIcon: nil))      // chưa biết logo app: giữ ảnh chụp
+    }
+
+    func testBlankImageIsRejected() {
+        let flat = solid(0.12, 0.12, 0.12).cgImage(forProposedRect: nil, context: nil, hints: nil)!
+        XCTAssertTrue(BannerAvatar.isBlank(flat))
+        let img = NSImage(size: NSSize(width: 40, height: 40))
+        img.lockFocus(); NSColor.white.setFill(); NSRect(x: 0, y: 0, width: 20, height: 40).fill(); NSColor.black.setFill(); NSRect(x: 20, y: 0, width: 20, height: 40).fill(); img.unlockFocus()
+        XCTAssertFalse(BannerAvatar.isBlank(img.cgImage(forProposedRect: nil, context: nil, hints: nil)!))
+    }
+
+    func testCircularAvatarIsTransparentAtCornersAndOpaqueAtCenter() {
+        let c = BannerAvatar.circular(solid(0.9, 0.2, 0.2, size: 100))!
+        let cg = c.cgImage(forProposedRect: nil, context: nil, hints: nil)!
+        XCTAssertEqual(cg.width, 72); XCTAssertEqual(cg.height, 72)
+        func alpha(_ x: Int, _ y: Int) -> UInt8 {
+            var px = [UInt8](repeating: 0, count: 4)
+            let ctx = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            ctx.draw(cg, in: CGRect(x: -x, y: -(71 - y), width: 72, height: 72))
+            return px[3]
+        }
+        XCTAssertEqual(alpha(0, 0), 0); XCTAssertEqual(alpha(71, 71), 0)       // góc trong suốt
+        XCTAssertEqual(alpha(36, 36), 255)                                      // tâm đặc
+    }
+
+    @MainActor func testStoreKeepsAvatarOnlyWhenItDiffersFromAppLogo() {
+        let s = NotificationStore()
+        let avatar = solid(0.1, 0.8, 0.3)
+        s.receive(RawNotification(id: "a", appName: "ZZ Unknown Chat App", title: "Lan", subtitle: "", body: "hi", avatar: avatar))
+        XCTAssertNotNil(s.items.first?.avatar)                     // không tra được logo app: giữ avatar
+        s.receive(RawNotification(id: "b", appName: "Zalo", title: "Lan", subtitle: "", body: "hi"))
+        XCTAssertNil(s.items.first { $0.id == "b" }?.avatar)       // không có avatar: dùng logo
+    }
+}
