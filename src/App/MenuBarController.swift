@@ -12,6 +12,10 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     private let restoreNotificationCenter: () -> Void
     private let notificationsStatus = NSMenuItem()
     var isNotificationsTrusted: () -> Bool = { AccessibilityPermission.isTrusted }
+    /// Lối thoát phụ: mục "Mở khóa bàn phím" chỉ hiện khi đang khóa (chuột luôn dùng được).
+    var isKeyboardLocked: () -> Bool = { false }
+    var unlockKeyboard: () -> Void = {}
+    private let unlockItem = NSMenuItem(title: "Mở khóa bàn phím", action: nil, keyEquivalent: "")
 
     init(model: IslandModel, openSettings: @escaping () -> Void, clearClipboard: @escaping () -> Void, clearShelf: @escaping () -> Void, restoreNotificationCenter: @escaping () -> Void, toggleLockPreview: @escaping () -> Void) {
         self.model = model
@@ -28,6 +32,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         notificationsStatus.target = self
         notificationsStatus.action = #selector(grantAccessibility)
         menu.addItem(notificationsStatus)
+        unlockItem.target = self; unlockItem.action = #selector(unlockKeys); unlockItem.isHidden = true
+        menu.addItem(unlockItem)
         menu.delegate = self
         refreshNotificationsStatus()
         menu.addItem(.separator())
@@ -58,7 +64,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     }
     @objc private func clear() { clearClipboard() }
     @objc private func clearShelfItems() { clearShelf() }
-    func menuWillOpen(_ menu: NSMenu) { refreshNotificationsStatus() }
+    func menuWillOpen(_ menu: NSMenu) { refreshNotificationsStatus(); unlockItem.isHidden = !isKeyboardLocked() }
+    @objc private func unlockKeys() { unlockKeyboard() }
 
     private func refreshNotificationsStatus() {
         if isNotificationsTrusted() {

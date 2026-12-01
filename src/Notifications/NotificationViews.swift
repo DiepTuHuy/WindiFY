@@ -36,6 +36,7 @@ struct AppIconView: View {
 }
 
 /// Một thông báo vừa đến: tự mở đảo ra vài giây (thay cho banner gốc).
+/// Nếu app khai báo hành động "Trả lời" (Tin nhắn, Telegram...) thì có thêm hàng trả lời: ô nhập, thả tim, gửi.
 @MainActor
 final class NotificationActivity: IslandActivity {
     let id = "notif.current"
@@ -43,8 +44,15 @@ final class NotificationActivity: IslandActivity {
     let symbol = "bell.fill"
     let item: NotifItem
     var onOpen: (() -> Void)?
+    /// Gửi trả lời; nil = không có nút trả lời.
+    var onReply: ((String) async -> ReplyOutcome)?
+    /// Báo đảo giữ mở (đang soạn / chưa gửi) hay thôi giữ.
+    var setHold: ((Bool) -> Void)?
+    /// Trả lời xong: đóng đảo.
+    var onFinished: (() -> Void)?
     var peekExtraWidth: CGFloat { 40 }
-    var expandedSize: CGSize { CGSize(width: 460, height: 100) }
+    var canReply: Bool { item.canReply && onReply != nil }
+    var expandedSize: CGSize { CGSize(width: 460, height: canReply ? 156 : 100) }
 
     init(item: NotifItem) { self.item = item }
 
@@ -55,25 +63,149 @@ final class NotificationActivity: IslandActivity {
         AnyView(Circle().fill(.red).frame(width: 8, height: 8).padding(.trailing, 14).frame(maxWidth: .infinity, alignment: .trailing))
     }
     func expanded() -> AnyView {
-        let it = item
-        let open = onOpen
-        return AnyView(
-            Button { open?() } label: {
+        AnyView(NotificationExpandedView(item: item, onOpen: onOpen, onReply: canReply ? onReply : nil, setHold: setHold, onFinished: onFinished))
+    }
+}
+
+/// Trạng thái gửi trả lời.
+enum ReplyPhase: Equatable {
+    case idle
+    case sending
+    case sent(heart: Bool)
+    case failed(String)
+}
+
+private struct NotificationExpandedView: View {
+    let item: NotifItem
+    let onOpen: (() -> Void)?
+    let onReply: ((String) async -> ReplyOutcome)?
+    let setHold: ((Bool) -> Void)?
+    let onFinished: (() -> Void)?
+
+    @State private var text = ""
+    @State private var phase = ReplyPhase.idle
+    @State private var releaseTask: Task<Void, Never>?
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Button { onOpen?() } label: {
                 HStack(alignment: .top, spacing: 12) {
-                    AppIconView(appName: it.appName, size: 42)
+                    AppIconView(appName: item.appName, size: 42)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(it.appName).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(.white.opacity(0.5)).textCase(.uppercase).lineLimit(1)
-                        Text(it.headline).font(.system(size: 14, weight: .semibold)).lineLimit(1)
-                        if !it.body.isEmpty { Text(it.body).font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.8)).lineLimit(2) }
+                        Text(item.appName).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(.white.opacity(0.5)).textCase(.uppercase).lineLimit(1)
+                        Text(item.headline).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                        if !item.body.isEmpty { Text(item.body).font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.8)).lineLimit(2) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 24).padding(.top, 14).padding(.bottom, 12)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-        )
+
+            if onReply != nil { replyRow }
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 24).padding(.top, 14).padding(.bottom, 12)
+        .onChange(of: focused) { _, _ in updateHold() }
+        .onChange(of: text) { _, _ in updateHold() }
+        .onDisappear { releaseTask?.cancel(); setHold?(false) }
+    }
+
+    // MARK: Hàng trả lời
+    private var replyRow: some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 8) {
+                TextField("Trả lời…", text: $text)
+                    .textFieldStyle(.plain).font(.system(size: 13))
+                    .focused($focused)
+                    .disabled(phase == .sending)
+                    .onSubmit { send(text) }
+                    .onExitCommand { cancelDraft() }
+                    .padding(.horizontal, 14).frame(height: 32)
+                    .glassEffect(.clear.interactive(), in: .capsule)
+                Button { send("❤️", heart: true) } label: {
+                    Image(systemName: heartSent ? "heart.fill" : "heart")
+                        .font(.system(size: 14, weight: .semibold)).foregroundStyle(Color(red: 1, green: 0.32, blue: 0.4))
+                        .symbolEffect(.bounce, value: heartSent)
+                        .frame(width: 34, height: 32).contentShape(Circle())
+                }
+                .buttonStyle(.plain).disabled(phase == .sending)
+                .glassEffect(.regular.tint(Color(red: 1, green: 0.32, blue: 0.4).opacity(0.25)).interactive(), in: .circle)
+                .help("Thả tim (gửi ❤️)")
+                Button { send(text) } label: {
+                    Image(systemName: phase == .sending ? "ellipsis" : "arrow.up")
+                        .font(.system(size: 13, weight: .bold)).frame(width: 34, height: 32).contentShape(Circle())
+                }
+                .buttonStyle(.plain).disabled(text.trimmingCharacters(in: .whitespaces).isEmpty || phase == .sending)
+                .glassEffect(.regular.tint(.blue.opacity(text.isEmpty ? 0.1 : 0.45)).interactive(), in: .circle)
+            }
+            statusLine
+        }
+    }
+
+    private var heartSent: Bool { if case .sent(heart: true) = phase { return true } else { return false } }
+
+    @ViewBuilder private var statusLine: some View {
+        switch phase {
+        case .idle, .sending: Color.clear.frame(height: 0)
+        case .sent: Label("Đã gửi", systemImage: "checkmark.circle.fill").font(.system(size: 11, weight: .medium)).foregroundStyle(.green)
+        case .failed(let msg):
+            HStack(spacing: 6) {
+                Text(msg).font(.system(size: 11)).foregroundStyle(.orange).lineLimit(1)
+                Button("Mở app") { onOpen?() }.buttonStyle(.plain).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
+            }
+        }
+    }
+
+    // MARK: Logic
+    private func send(_ message: String, heart: Bool = false) {
+        let t = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty, phase != .sending, let onReply else { return }
+        phase = .sending
+        setHold?(true)
+        Task { @MainActor in
+            let outcome = await onReply(t)
+            switch outcome {
+            case .sent:
+                // Xong hẳn: thôi giữ đảo ngay (không gọi updateHold nữa, vì ô nhập có thể vẫn còn "focused" một nhịp).
+                releaseTask?.cancel()
+                withAnimation(.smooth) { phase = .sent(heart: heart) }
+                if !heart { text = "" }
+                focused = false
+                setHold?(false)
+                try? await Task.sleep(for: .seconds(1.1))
+                onFinished?()
+            case .expired:
+                phase = .failed("Thông báo đã hết hạn, không trả lời tại chỗ được")
+                updateHold()
+            case .failed(let why):
+                phase = .failed(why)
+                updateHold()
+            }
+        }
+    }
+
+    private func cancelDraft() {
+        text = ""; focused = false
+        setHold?(false)
+        onFinished?()
+    }
+
+    /// Giữ đảo mở khi đang gõ hoặc còn bản nháp; bỏ ngang (rời ô nhập mà để nháp) thì giữ thêm 12 giây rồi thả.
+    private func updateHold() {
+        if case .sent = phase { return }
+        releaseTask?.cancel()
+        let draft = !text.trimmingCharacters(in: .whitespaces).isEmpty
+        if focused || phase == .sending { setHold?(true); return }
+        if draft {
+            setHold?(true)
+            releaseTask = Task { @MainActor in
+                try? await Task.sleep(for: .seconds(12))
+                guard !Task.isCancelled else { return }
+                setHold?(false)
+            }
+        } else if case .failed = phase { setHold?(true) } else { setHold?(false) }
     }
 }
 

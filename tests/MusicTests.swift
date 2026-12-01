@@ -127,7 +127,7 @@ private actor Calls { var paths: [String] = []; func add(_ p: String) { paths.ap
 final class MusicIslandTests: XCTestCase {
     func testLivePeekCanBeSetAndRemoved() {
         let page = MusicPage(store: NowPlayingStore(adapter: nil, lyricsService: LyricsService(directory: nil)))
-        let model = IslandModel(pages: [ClockHomeActivity(), page])
+        let model = IslandModel(pages: [DemoActivity(id: "home.clock", title: "Giờ", detail: ""), page])
         model.setLive(page, true)
         XCTAssertEqual(model.phase, .peek)
         XCTAssertEqual(model.center.current?.id, "page.music")

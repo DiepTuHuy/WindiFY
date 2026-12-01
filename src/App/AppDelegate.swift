@@ -80,8 +80,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let notifications = NotificationStore()
         self.notificationStore = notifications
         let notificationsPage = NotificationsPage(store: notifications)
-        let model = IslandModel(pages: [ClockHomeActivity(calendar: calendarStore), musicPage, calendarPage, timerPage,
-                                        ClipboardPage(store: store, monitor: monitor), shelfPage, controlsPage, statPage, notificationsPage])
+        // Thứ tự tab (theo yêu cầu): Nhạc (trang mở mặc định), Chế độ, Hiệu năng, Khay, Đồng hồ | Lịch, Hẹn giờ, Thông báo, Clipboard cuối
+        // cùng (ngay trước nút Cài đặt).
+        WorldClock.migrateStoredZones()
+        let model = IslandModel(pages: [musicPage, controlsPage, statPage, shelfPage, ClockPage(), calendarPage, timerPage, notificationsPage,
+                                        ClipboardPage(store: store, monitor: monitor)], initialPageID: musicPage.id)
         model.isLeftMouseDown = { NSEvent.pressedMouseButtons & 1 != 0 }
         shelfPage.onDragOut = { [weak model] in model?.holdOpenWhileMouseDown() }
         model.dragPageID = "page.shelf"
@@ -143,9 +146,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notifications.onNew = { [weak model] item in
             guard let model else { return }
             let a = NotificationActivity(item: item)
-            a.onOpen = { [weak model] in NotificationStore.open(appNamed: item.appName); model?.collapse() }
+            a.onOpen = { [weak model] in model?.setReplyHold(false); NotificationStore.open(appNamed: item.appName); model?.collapse() }
+            if item.canReply {
+                a.onReply = { [weak notifications] text in await notifications?.reply(to: item, text: text) ?? .failed("Không gửi được") }
+                a.setHold = { [weak model] on in model?.setReplyHold(on) }
+                a.onFinished = { [weak model] in model?.setReplyHold(false); model?.collapse() }
+            }
             model.presentExpanded(a, for: 5.5)
         }
+        model.onExpandedEnded = { [weak notifications] id in if id == "notif.current" { notifications?.dismissShownBanners() } }
         notifications.start()
         // Chưa có quyền Trợ năng thì không đọc được thông báo nào cả: nhắc một lần ngay trên notch để khỏi phải đoán.
         Task { @MainActor [weak model, weak notifications] in
@@ -171,6 +180,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                      guard let lock else { return }
                                      if lock.isShown { lock.hide() } else { lock.show(autoHideAfter: 60) }
                                  })
+        menu?.isKeyboardLocked = { [weak modes] in modes?.keyboardLocked ?? false }
+        menu?.unlockKeyboard = { [weak modes] in modes?.setKeyboardLock(false) }
         DebugHooks.install(model: model, nowPlaying: nowPlaying, timer: engine, lock: lock, notifications: notifications, controls: controls, modes: modes, stat: stat) { [weak island] in island?.snapshot(to: $0) }
         Debug.startHeartbeat()
         Debug.log("Windify đã chạy")

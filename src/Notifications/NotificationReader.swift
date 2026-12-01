@@ -8,6 +8,50 @@ struct RawNotification: Equatable, Sendable {
     var title: String
     var subtitle: String
     var body: String
+    /// Tên đầy đủ của hành động "Trả lời" mà app khai báo cho banner (nil = banner không cho trả lời tại chỗ).
+    var replyAction: String? = nil
+}
+
+/// Nhận ra hành động "Trả lời" trong danh sách AXAction của banner. Tên hành động có dạng "Name:Reply\nTarget:0x0\nSelector:(null)".
+enum ReplyAction {
+    static let keywords = ["reply", "trả lời", "antworten", "répondre", "responder", "rispondi", "回复", "回覆", "返信", "답장"]
+
+    /// Phần tên (giữa "Name:" và xuống dòng) của một chuỗi hành động.
+    static func displayName(_ action: String) -> String {
+        guard action.hasPrefix("Name:") else { return action }
+        return String(action.dropFirst(5).prefix { $0 != "\n" })
+    }
+
+    /// Trả lại CHÍNH XÁC chuỗi hành động đầy đủ (phải truyền nguyên chuỗi này khi thực hiện hành động).
+    static func match(in actions: [String]) -> String? {
+        actions.first { a in
+            guard a.hasPrefix("Name:") else { return false }
+            let name = displayName(a).lowercased().trimmingCharacters(in: .whitespaces)
+            // "Reply All" cũng là trả lời; "Reply" trong ngôn ngữ khác đã nằm trong danh sách từ khóa.
+            return keywords.contains { name == $0 || name.hasPrefix($0 + " ") }
+        }
+    }
+}
+
+/// Hành động "Đóng" của banner/thông báo (đóng một thông báo duy nhất: khác "Clear All" xóa cả nhóm). Đã thử: đóng banner còn sống
+/// bằng hành động này thì thông báo cũng biến mất khỏi danh sách trong Trung tâm thông báo.
+enum CloseAction {
+    static let keywords = ["close", "đóng", "schließen", "fermer", "cerrar", "chiudi", "关闭", "關閉", "閉じる", "닫기"]
+
+    static func match(in actions: [String]) -> String? {
+        actions.first { a in
+            guard a.hasPrefix("Name:") else { return false }
+            return keywords.contains(ReplyAction.displayName(a).lowercased().trimmingCharacters(in: .whitespaces))
+        }
+    }
+}
+
+/// Kết quả của một lần trả lời qua banner.
+enum ReplyOutcome: Equatable, Sendable {
+    case sent
+    /// Banner không còn (hết hạn / đã bị đóng): không trả lời tại chỗ được nữa.
+    case expired
+    case failed(String)
 }
 
 /// Khi nào phải giữ cửa sổ Notification Center ngoài màn hình. Giữ trong một khoảng sau banner MỚI nhất,
@@ -54,7 +98,7 @@ enum AccessibilityPermission {
 /// Đọc banner thông báo bằng Accessibility và giữ banner gốc ngoài màn hình (đã kiểm chứng ở spike S4/S5, xem ARCHITECTURE.md mục 10).
 /// Chạy trên hàng đợi nền: gọi AX sang tiến trình khác có thể chặn, không được làm đứng main thread.
 final class NotificationReader: @unchecked Sendable {
-    private let queue = DispatchQueue(label: "windify.notifications", qos: .userInitiated)
+    let queue = DispatchQueue(label: "windify.notifications", qos: .userInitiated)
     private var timer: DispatchSourceTimer?
     private var observer: AXObserver?
     private var observedPID: pid_t = 0
@@ -63,8 +107,14 @@ final class NotificationReader: @unchecked Sendable {
     private var burstUntil = Date.distantPast
     private var lastIdleTick = Date.distantPast
     private var offscreen = false
-    private var running = false
+    var running = false
     private var onNew: (@Sendable (RawNotification) -> Void)?
+    /// Phần tử AX của các banner đã thấy (khóa = dedupeKey), để trả lời sau đó. Chỉ dùng trên `queue`.
+    var live: [String: AXUIElement] = [:]
+    /// Khóa các thông báo ĐÃ hiện ở notch: để xóa khỏi thanh bên (Trung tâm thông báo). Chỉ dùng trên `queue`.
+    var shown: Set<String> = []
+    /// Có xóa thông báo khỏi thanh bên sau khi đã hiện ở notch không (cài đặt).
+    var clearSidebar: () -> Bool = { UserDefaults.standard.bool(forKey: Preferences.Key.notificationsClearSidebar) }
 
     private let forceFallback = ProcessInfo.processInfo.environment["WINDIFY_FORCE_FALLBACK"] != nil
     private let offscreenPoint = CGPoint(x: -3000, y: -3000)
@@ -119,6 +169,17 @@ final class NotificationReader: @unchecked Sendable {
                     seen[BannerMatcher.dedupeKey(id: id, title: find(g, id: "title") ?? "", subtitle: find(g, id: "subtitle") ?? "", body: find(g, id: "body") ?? "")] = now
                 }
             }
+            // Thanh bên đang mở: xóa những thông báo đã hiện ở notch (banner hết hạn trước khi kịp đóng, hoặc có nút trả lời).
+            if clearSidebar() {
+                for g in groups {
+                    guard let id = attr(g, "AXIdentifier") as? String else { continue }
+                    let k = BannerMatcher.dedupeKey(id: id, title: find(g, id: "title") ?? "", subtitle: find(g, id: "subtitle") ?? "", body: find(g, id: "body") ?? "")
+                    if shown.contains(k), let a = CloseAction.match(in: actionNames(g)), AXUIElementPerformAction(g, a as CFString) == .success {
+                        shown.remove(k); live[k] = nil
+                        Debug.log("thông báo: đã xóa khỏi thanh bên (panel đang mở)")
+                    }
+                }
+            }
             policy.release()
             if offscreen { restoreWindows() }
             return
@@ -132,9 +193,16 @@ final class NotificationReader: @unchecked Sendable {
             policy.sawNewBanner(at: now)
             burstUntil = now.addingTimeInterval(14)
             let desc = attr(g, kAXDescriptionAttribute) as? String ?? ""
-            let raw = RawNotification(id: key, appName: BannerText.appName(fromDescription: desc), title: title, subtitle: subtitle, body: body)
-            Debug.log("thông báo: \(raw.appName) | \(raw.title)")
+            let reply = ReplyAction.match(in: actionNames(g))
+            live[key] = g
+            let raw = RawNotification(id: key, appName: BannerText.appName(fromDescription: desc), title: title, subtitle: subtitle, body: body, replyAction: reply)
+            // Chỉ ghi TÊN các hành động (Show Details, Reply, Close...), không ghi nội dung thông báo: để biết app nào cho trả lời tại chỗ.
+            Debug.log("thông báo: \(raw.appName) | hành động: \(actionNames(g).map(ReplyAction.displayName)) | \(reply != nil ? "CÓ nút trả lời" : "không có nút trả lời")")
             onNew?(raw)
+            shown.insert(key)
+            // Banner không cho trả lời: hiện xong ở notch là đóng luôn (sau nửa giây) để không nằm lại trong thanh bên.
+            // Banner có nút trả lời phải còn sống để trả lời được: đóng khi đảo thu lại (`dismissShownBanners`).
+            if reply == nil, clearSidebar() { queue.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.closeBanner(key: key) } }
         }
         // Dự phòng: có cửa sổ banner nhưng không nhận ra nhóm nào (app/nguồn dùng cấu trúc lạ, vd. thông báo từ iPhone).
         // Vẫn phải ẩn banner gốc nên đưa mọi chữ đọc được vào notch thay vì để mất thông báo, và ghi cấu trúc ra file để sửa bộ lọc.
@@ -155,7 +223,12 @@ final class NotificationReader: @unchecked Sendable {
                 }
             }
         }
-        if seen.count > 300 { seen = seen.filter { now.timeIntervalSince($0.value) < 3600 } }
+        if seen.count > 300 {
+            seen = seen.filter { now.timeIntervalSince($0.value) < 3600 }
+            live = live.filter { seen[$0.key] != nil }
+            shown = shown.filter { seen[$0] != nil }
+        }
+        if live.count > 30 { live.removeAll() }       // phần tử AX giữ tham chiếu sang tiến trình khác: không để dồn
 
         if policy.shouldHide(at: now) {
             for w in windows { if position(w) != offscreenPoint { setPosition(w, offscreenPoint) } }
@@ -206,24 +279,29 @@ final class NotificationReader: @unchecked Sendable {
     }
 
     // MARK: Helper AX
-    private func attr(_ el: AXUIElement, _ name: String) -> CFTypeRef? {
+    func actionNames(_ el: AXUIElement) -> [String] {
+        var a: CFArray?
+        guard AXUIElementCopyActionNames(el, &a) == .success else { return [] }
+        return (a as? [String]) ?? []
+    }
+    func attr(_ el: AXUIElement, _ name: String) -> CFTypeRef? {
         var v: CFTypeRef?
         return AXUIElementCopyAttributeValue(el, name as CFString, &v) == .success ? v : nil
     }
-    private func position(_ w: AXUIElement) -> CGPoint? {
+    func position(_ w: AXUIElement) -> CGPoint? {
         guard let v = attr(w, kAXPositionAttribute) else { return nil }
         var p = CGPoint.zero
         AXValueGetValue(v as! AXValue, .cgPoint, &p)
         return p
     }
-    private func setPosition(_ w: AXUIElement, _ pt: CGPoint) {
+    func setPosition(_ w: AXUIElement, _ pt: CGPoint) {
         var p = pt
         if let v = AXValueCreate(.cgPoint, &p) { AXUIElementSetAttributeValue(w, kAXPositionAttribute as CFString, v) }
     }
-    private func ncWindows(_ app: AXUIElement) -> [AXUIElement] {
+    func ncWindows(_ app: AXUIElement) -> [AXUIElement] {
         (attr(app, kAXWindowsAttribute) as? [AXUIElement] ?? []).filter { (attr($0, kAXTitleAttribute) as? String) == "Notification Center" }
     }
-    private func find(_ el: AXUIElement, id: String, depth: Int = 0) -> String? {
+    func find(_ el: AXUIElement, id: String, depth: Int = 0) -> String? {
         if (attr(el, "AXIdentifier") as? String) == id { return attr(el, kAXValueAttribute) as? String }
         if depth > 9 { return nil }
         for k in attr(el, kAXChildrenAttribute) as? [AXUIElement] ?? [] { if let s = find(k, id: id, depth: depth + 1) { return s } }
@@ -268,7 +346,7 @@ final class NotificationReader: @unchecked Sendable {
     }
 
     /// Nhóm banner (xem BannerMatcher).
-    private func bannerGroups(_ el: AXUIElement, depth: Int, out: inout [AXUIElement]) {
+    func bannerGroups(_ el: AXUIElement, depth: Int, out: inout [AXUIElement]) {
         if BannerMatcher.isBanner(id: attr(el, "AXIdentifier") as? String, description: attr(el, kAXDescriptionAttribute) as? String,
                                   hasTitle: find(el, id: "title") != nil, hasBody: find(el, id: "body") != nil) { out.append(el); return }
         if depth > 9 { return }

@@ -8,6 +8,8 @@ struct NotifItem: Identifiable, Equatable {
     var subtitle: String
     var body: String
     var date: Date
+    /// Banner cho trả lời tại chỗ (app khai báo hành động "Trả lời").
+    var canReply = false
 
     /// Dòng tiêu đề gộp tiêu đề + phụ đề.
     var headline: String { subtitle.isEmpty ? title : (title.isEmpty ? subtitle : "\(title) · \(subtitle)") }
@@ -61,6 +63,7 @@ final class NotificationStore {
             started = true
             AppIconResolver.shared.prepare()
             reader.start { [weak self] raw in Task { @MainActor in self?.receive(raw) } }
+            replier = { [reader] id, text in await withCheckedContinuation { c in reader.reply(key: id, text: text) { c.resume(returning: $0) } } }
             Debug.log("thông báo: bắt đầu đọc banner")
         } else if !want, started {
             reader.stop(); started = false
@@ -73,11 +76,28 @@ final class NotificationStore {
 
     func receive(_ raw: RawNotification, now: Date = .now) {
         guard !items.contains(where: { $0.id == raw.id }) else { return }
-        let item = NotifItem(id: raw.id, appName: raw.appName, title: raw.title, subtitle: raw.subtitle, body: raw.body, date: now)
+        let item = NotifItem(id: raw.id, appName: raw.appName, title: raw.title, subtitle: raw.subtitle, body: raw.body, date: now, canReply: raw.replyAction != nil)
         items.insert(item, at: 0)
         if items.count > Self.maxItems { items.removeLast(items.count - Self.maxItems) }
         onNew?(item)
     }
+
+    /// Trả lời thông báo `id`. `replier` thay được khi test.
+    @ObservationIgnored var replier: (String, String) async -> ReplyOutcome = { _, _ in .failed("Chưa bật đọc thông báo") }
+
+    func reply(to item: NotifItem, text: String) async -> ReplyOutcome {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return .failed("Chưa nhập nội dung") }
+        return await replier(item.id, t)
+    }
+
+    /// Đảo đã thu lại sau khi hiện thông báo: đóng các banner còn sống để chúng không nằm lại trong thanh bên.
+    /// Chỉ để kiểm thử: ép bật/tắt việc xóa khỏi thanh bên mà không đụng vào cài đặt thật của người dùng.
+    func debugForceClearSidebar(_ on: Bool?) {
+        reader.clearSidebar = { on ?? UserDefaults.standard.bool(forKey: Preferences.Key.notificationsClearSidebar) }
+    }
+
+    func dismissShownBanners() { if started { reader.dismissShownBanners() } }
 
     func clear() { items = [] }
     func remove(_ id: String) { items.removeAll { $0.id == id } }

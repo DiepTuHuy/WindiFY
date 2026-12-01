@@ -12,10 +12,31 @@ struct WorldClockRow: Equatable, Identifiable {
 }
 
 enum WorldClock {
-    static let defaultZones = ["Asia/Tokyo", "Europe/London", "America/New_York"]
+    /// Bộ ba thành phố của trang đồng hồ: bắt buộc có (theo yêu cầu), đúng thứ tự này.
+    static let requiredZones = ["America/Los_Angeles", "America/New_York", "Asia/Shanghai"]
+    static let defaultZones = requiredZones
+
+    /// Tên hiển thị khác tên trong cơ sở dữ liệu múi giờ (không có "San Francisco" trong đó; cùng múi giờ với Los Angeles).
+    private static let displayNames = ["America/Los_Angeles": "San Francisco"]
 
     static func city(_ identifier: String) -> String {
-        (identifier.split(separator: "/").last.map(String.init) ?? identifier).replacingOccurrences(of: "_", with: " ")
+        if let name = displayNames[identifier] { return name }
+        return (identifier.split(separator: "/").last.map(String.init) ?? identifier).replacingOccurrences(of: "_", with: " ")
+    }
+
+    /// Đảm bảo ba thành phố bắt buộc nằm đầu danh sách (giữ các thành phố khác người dùng đã thêm phía sau).
+    static func withRequiredZones(_ zones: [String]) -> [String] {
+        requiredZones + zones.filter { !requiredZones.contains($0) }
+    }
+
+    /// Cài đặt đã lưu từ trước (vd. chỉ có New York, Shanghai) thiếu thành phố bắt buộc thì bổ sung; đã đủ thì không đụng tới.
+    @MainActor static func migrateStoredZones() {
+        let d = UserDefaults.standard
+        guard let stored = d.string(forKey: Preferences.Key.worldClockZones), !stored.isEmpty else { return }
+        let zones = decode(stored)
+        if Array(zones.prefix(3)) != requiredZones, !requiredZones.allSatisfy(zones.contains) {
+            d.set(encode(withRequiredZones(zones)), forKey: Preferences.Key.worldClockZones)
+        }
     }
 
     /// Dùng `secondsFromGMT(for:)` tại chính thời điểm hiển thị nên đúng cả khi có giờ mùa hè.

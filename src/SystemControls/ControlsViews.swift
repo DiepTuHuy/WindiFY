@@ -130,6 +130,8 @@ private struct ModeIndicatorLeading: View {
         HStack(spacing: 6) {
             if modes.focusOn { Image(systemName: modes.focusInfo?.symbol ?? "moon.fill").foregroundStyle(Color(red: 0.62, green: 0.55, blue: 1)) }
             if modes.keepAwake { Image(systemName: "cup.and.saucer.fill").foregroundStyle(Color(red: 1, green: 0.7, blue: 0.3)) }
+            if modes.micMuted { Image(systemName: "mic.slash.fill").foregroundStyle(Color(red: 1, green: 0.38, blue: 0.35)) }
+            if modes.keyboardLocked { Image(systemName: "keyboard.fill").foregroundStyle(Color(red: 0.45, green: 0.8, blue: 1)) }
         }
         .font(.system(size: 13, weight: .semibold))
         .padding(.leading, 12).frame(maxWidth: .infinity, alignment: .leading)
@@ -141,7 +143,7 @@ private struct ModeIndicatorTrailing: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { ctx in
             Group {
-                if let until = modes.keepAwakeUntil, until > ctx.date {
+                if let until = modes.keyboardLockUntil ?? modes.keepAwakeUntil, until > ctx.date {
                     Text(Self.short(until.timeIntervalSince(ctx.date)))
                         .font(.system(size: 11, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(.white.opacity(0.85))
                 } else { Color.clear }
@@ -183,7 +185,15 @@ private struct ControlsPageView: View {
                                 Button("2 giờ") { modes.setKeepAwake(true, minutes: 120) }
                                 Button("Cho tới khi tắt") { modes.setKeepAwake(true) }
                             }
-                        tile("circle.lefthalf.filled", "Giao diện tối", on: modes.darkMode, tint: .white) { modes.toggleDarkMode() }
+                        tile(modes.micMuted ? "mic.slash.fill" : "mic.fill", modes.micMuted ? "Mic đã tắt" : "Tắt mic", on: modes.micMuted, tint: Color(red: 1, green: 0.38, blue: 0.35)) { modes.toggleMic() }
+                            .opacity(modes.micAvailable ? 1 : 0.4)
+                        tile(modes.keyboardLocked ? "lock.fill" : "keyboard", modes.keyboardLocked ? "Đang khóa" : "Khóa bàn phím", on: modes.keyboardLocked, tint: Color(red: 0.45, green: 0.8, blue: 1)) { modes.toggleKeyboardLock() }
+                            .contextMenu {
+                                Button("2 phút") { modes.setKeyboardLock(true, minutes: 2) }
+                                Button("5 phút") { modes.setKeyboardLock(true, minutes: 5) }
+                                Button("10 phút") { modes.setKeyboardLock(true, minutes: 10) }
+                                Button("Cho tới khi bấm mở") { modes.setKeyboardLock(true, minutes: 0) }
+                            }
                         tile("display", "Tắt màn hình", on: false, tint: .white) { modes.displayOff() }
                         tile("powersleep", "Ngủ", on: false, tint: .white) { modes.sleepNow() }
                     }

@@ -41,7 +41,7 @@ final class IslandController {
             self.refreshInteractivity()
             self.updateLens()
             // Đảo thu lại thì không thẻ nào còn hiện: bỏ ảnh thu nhỏ đã giải mã (lần mở sau giải mã lại vài thẻ đang thấy).
-            if phase != .expanded { Thumbnails.purge() }
+            if phase != .expanded { Thumbnails.purge(); self.relinquishKey() }
             if Debug.enabled, let screen = self.panel.screen ?? NSScreen.main {
                 self.frames.measure("\(phase)", for: 1.6, on: screen)
                 if ProcessInfo.processInfo.environment["WINDIFY_PROBE"] != nil {
@@ -54,8 +54,24 @@ final class IslandController {
                                  self?.model.setPointerInside(inside)
                                  self?.refreshInteractivity()
                              })
+        model.onReplyHoldChange = { [weak self] on in if !on { self?.relinquishKey() } }
         model.holdTick = { [weak self] in self?.hover?.evaluate() }
         hover?.start()
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: panel, queue: .main) { [weak self] n in
+                let became = n.name == NSWindow.didBecomeKeyNotification
+                Debug.log("panel \(became ? "thành key" : "thôi key")")
+                // Bấm một nút thường cũng làm panel thành key: nếu không phải đang soạn trả lời thì trả bàn phím lại ngay,
+                // kẻo phím gõ của người dùng rơi vào đảo thay vì app của họ.
+                if became {
+                    Task { @MainActor [weak self] in
+                        try? await Task.sleep(for: .milliseconds(300))
+                        guard let self, !self.model.replyHold else { return }
+                        self.relinquishKey()
+                    }
+                }
+            }
+        }
         startSwipeMonitor()
         NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.updateLens() }
@@ -170,6 +186,17 @@ final class IslandController {
     private func refreshInteractivity() {
         let interactive = model.pointerInside && (model.phase == .expanded || model.fileDragActive)
         if panel.ignoresMouseEvents == interactive { panel.ignoresMouseEvents = !interactive }
+    }
+
+    /// Panel đang là cửa sổ key (do bấm vào ô trả lời): trả bàn phím lại cho app người dùng đang dùng.
+    /// Panel không kích hoạt Windify nên app đó vẫn là app đứng đầu; chỉ cần panel thôi làm key.
+    /// Không làm thì mọi phím gõ sau đó vào ô trả lời vô hình thay vì app của người dùng.
+    private func relinquishKey() {
+        guard panel.isKeyWindow else { return }
+        panel.makeFirstResponder(nil)
+        panel.orderOut(nil)
+        panel.orderFrontRegardless()
+        Debug.log("panel trả bàn phím lại cho app đang dùng")
     }
 
     func stop() {

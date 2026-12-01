@@ -23,6 +23,7 @@ enum Preferences {
         static let calendarPeekMinutes = "calendarPeekMinutes"
         static let lockEnabled = "lockEnabled"
         static let notificationsEnabled = "notificationsEnabled"
+        static let notificationsClearSidebar = "notificationsClearSidebar"
         static let hudEnabled = "hudEnabled"
         static let islandGlass = "islandGlass"          // Liquid Glass của hệ thống ở nửa dưới của đảo khi mở rộng
         static let islandLens = "islandLens"            // kính bẻ cong tự dựng (Metal + ScreenCaptureKit), ưu tiên hơn islandGlass
@@ -54,6 +55,7 @@ enum Preferences {
             Key.calendarPeekMinutes: 10,
             Key.lockEnabled: true,
             Key.notificationsEnabled: true,
+            Key.notificationsClearSidebar: true,
             Key.hudEnabled: true,
             Key.islandGlass: false,
             Key.islandLens: false,

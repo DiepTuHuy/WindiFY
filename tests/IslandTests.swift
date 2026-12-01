@@ -63,7 +63,7 @@ final class IslandTests: XCTestCase {
 
     // MARK: - State machine
     private func makeModel(open: TimeInterval = 0, close: TimeInterval = 0, transient: TimeInterval = 0.05) -> IslandModel {
-        let m = IslandModel(home: ClockHomeActivity())
+        let m = IslandModel(home: DemoActivity(id: "home.clock", title: "Giờ", detail: ""))
         m.timing = { IslandTiming(hoverEnabled: true, openDelay: open, closeDelay: close, transient: transient) }
         m.geometry = NotchGeometry(screenFrame: CGRect(x: 0, y: 0, width: 1512, height: 982), notchSize: CGSize(width: 185, height: 32))
         return m

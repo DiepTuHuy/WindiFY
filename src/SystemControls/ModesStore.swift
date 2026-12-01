@@ -2,8 +2,17 @@ import AppKit
 import Observation
 import IOKit.pwr_mgt
 
-/// Các "chế độ" của máy: Focus, giữ máy thức, giao diện tối, ngủ, tắt màn hình.
-/// Chế độ đang bật (Focus, giữ máy thức) hiện biểu tượng trên notch; tắt hết thì notch thu lại.
+/// Cách đọc/ghi mic (tách ra để test không đụng mic thật).
+struct MicBackend {
+    var isMuted: () -> Bool?
+    var setMuted: (Bool) -> Bool
+    var canControl: () -> Bool
+    var listens: Bool
+    static let system = MicBackend(isMuted: { MicInput.isMuted() }, setMuted: { MicInput.setMuted($0) }, canControl: { MicInput.canControl }, listens: true)
+}
+
+/// Các "chế độ" của máy: Focus, giữ máy thức, tắt mic, khóa bàn phím, ngủ, tắt màn hình.
+/// Chế độ đang bật (Focus, giữ máy thức, mic tắt, khóa bàn phím) hiện biểu tượng trên notch; tắt hết thì notch thu lại.
 @MainActor @Observable
 final class ModesStore {
     private(set) var keepAwake = false
@@ -11,30 +20,36 @@ final class ModesStore {
     private(set) var focusMode: String?
     var focusOn: Bool { focusMode != nil }
     var focusInfo: FocusModeInfo? { focusMode.map(FocusModeInfo.info(for:)) }
-    private(set) var darkMode = false
+    private(set) var keyboardLocked = false
+    private(set) var keyboardLockUntil: Date?
+    private(set) var micMuted = false
+    private(set) var micAvailable = false
     private(set) var message: String?
 
-    var isAnyActive: Bool { keepAwake || focusOn }
+    var isAnyActive: Bool { keepAwake || focusOn || micMuted || keyboardLocked }
     @ObservationIgnored var onActiveChange: ((Bool) -> Void)?
     @ObservationIgnored var onFocusChange: ((FocusChange) -> Void)?
     @ObservationIgnored private let focusMonitor = FocusMonitor()
 
     @ObservationIgnored private var assertions: [IOPMAssertionID] = []
     @ObservationIgnored private var awakeTask: Task<Void, Never>?
-    @ObservationIgnored private var themeObserver: NSObjectProtocol?
+    @ObservationIgnored private let keyboard: KeyboardLockBackend
+    @ObservationIgnored private var keyboardTask: Task<Void, Never>?
+    @ObservationIgnored private let mic: MicBackend
+    @ObservationIgnored private var micListener: MicInput.Listener?
 
     private static let focusKey = "focusMode"
 
-    init() {
+    init(mic: MicBackend = .system, keyboard: KeyboardLockBackend = .system()) {
+        self.mic = mic
+        self.keyboard = keyboard
         focusMode = UserDefaults.standard.string(forKey: Self.focusKey)
-        darkMode = Self.systemIsDark()
+        syncMic()
     }
 
     func start() {
-        themeObserver = DistributedNotificationCenter.default().addObserver(forName: .init("AppleInterfaceThemeChangedNotification"), object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.darkMode = Self.systemIsDark() }
-        }
-        if focusOn { onActiveChange?(true) }
+        if mic.listens { micListener = MicInput.Listener { [weak self] in MainActor.assumeIsolated { self?.syncMic(announce: true) } } }
+        if isAnyActive { onActiveChange?(true) }
         // Đồng bộ trạng thái thật rồi lắng nghe thay đổi (F6, Control Center, lịch tự động...). Lần đồng bộ đầu không báo toast.
         var first = true
         focusMonitor.start { [weak self] id in
@@ -44,7 +59,7 @@ final class ModesStore {
         }
     }
 
-    func stop() { focusMonitor.stop(); releaseAssertions(); if let o = themeObserver { DistributedNotificationCenter.default().removeObserver(o) } }
+    func stop() { focusMonitor.stop(); micListener = nil; releaseAssertions(); keyboardTask?.cancel(); keyboard.unlock() }
 
     // MARK: Giữ máy thức
     func setKeepAwake(_ on: Bool, minutes: Int? = nil) {
@@ -101,17 +116,57 @@ final class ModesStore {
         if announce { onFocusChange?(FocusChange(mode: id.map(FocusModeInfo.info(for:)) ?? previous.map(FocusModeInfo.info(for:)), on: id != nil)) }
     }
 
-    // MARK: Giao diện tối
-    nonisolated static func systemIsDark() -> Bool {
-        UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark"
+    // MARK: Mic
+    /// Đọc lại trạng thái mic thật (khi khởi động, hoặc app khác tắt/bật mic, hoặc đổi thiết bị thu).
+    func syncMic(announce: Bool = false) {
+        let was = isAnyActive
+        micAvailable = mic.canControl()
+        micMuted = mic.isMuted() ?? false
+        if announce { notifyActiveIfChanged(was) }
     }
 
-    func toggleDarkMode() {
-        typealias Fn = @convention(c) (Bool) -> Void
-        guard let h = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_NOW),
-              let s = dlsym(h, "SLSSetAppearanceThemeLegacy") else { message = "Không đổi được giao diện"; return }
-        unsafeBitCast(s, to: Fn.self)(!darkMode)
-        darkMode.toggle()
+    /// Tắt/bật mic cho cả hệ thống (mọi app thu âm đều nghe thấy im lặng).
+    func toggleMic() { setMicMuted(!micMuted) }
+
+    func setMicMuted(_ muted: Bool) {
+        let was = isAnyActive
+        guard mic.setMuted(muted) else { message = "Không chỉnh được mic của thiết bị này"; return }
+        message = nil
+        micMuted = mic.isMuted() ?? muted
+        Debug.log("chế độ: mic \(micMuted ? "TẮT" : "bật")")
+        notifyActiveIfChanged(was)
+    }
+
+    // MARK: Khóa bàn phím (lau phím)
+    /// Thời gian tự mở khóa mặc định: phòng khi quên, và để không bao giờ kẹt (chuột luôn mở khóa được).
+    static let defaultKeyboardLockMinutes = 5
+
+    func toggleKeyboardLock() { setKeyboardLock(!keyboardLocked) }
+
+    /// `minutes` nil = dùng mặc định; 0 = cho tới khi bấm mở.
+    func setKeyboardLock(_ on: Bool, minutes: Int? = nil) {
+        let was = isAnyActive
+        keyboardTask?.cancel(); keyboardTask = nil
+        if on {
+            guard keyboard.lock() else { message = "Cần quyền Trợ năng để khóa bàn phím"; return }
+            message = nil
+            keyboardLocked = true
+            let m = minutes ?? Self.defaultKeyboardLockMinutes
+            if m > 0 {
+                let until = Date().addingTimeInterval(Double(m) * 60)
+                keyboardLockUntil = until
+                keyboardTask = Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .seconds(until.timeIntervalSinceNow))
+                    guard !Task.isCancelled else { return }
+                    self?.setKeyboardLock(false)
+                }
+            } else { keyboardLockUntil = nil }
+        } else {
+            keyboard.unlock()
+            keyboardLocked = false; keyboardLockUntil = nil
+        }
+        Debug.log("chế độ: khóa bàn phím \(keyboardLocked ? "BẬT" : "tắt")")
+        notifyActiveIfChanged(was)
     }
 
     // MARK: Hành động một lần

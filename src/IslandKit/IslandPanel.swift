@@ -18,10 +18,13 @@ final class IslandPanel: NSPanel {
         isMovable = false
         isReleasedWhenClosed = false
         ignoresMouseEvents = true
+        becomesKeyOnlyIfNeeded = true
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle, .transient]
     }
 
-    override var canBecomeKey: Bool { false }
+    /// Cho phép nhận bàn phím (ô trả lời thông báo) mà KHÔNG kích hoạt Windify: `.nonactivatingPanel` + `becomesKeyOnlyIfNeeded`
+    /// nghĩa là panel chỉ thành cửa sổ key khi người dùng bấm vào một ô nhập chữ; bấm nút thường thì không đổi gì.
+    override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
     /// Mặc định AppKit đẩy cửa sổ xuống dưới menu bar; ta muốn dán sát mép trên (vào notch).

@@ -131,7 +131,7 @@ struct ClockPane: View {
                 ForEach(Self.allZones, id: \.self) { Text("\(WorldClock.city($0))  (\($0))").tag($0) }
             }
         }
-        Section { Text("Trang đồng hồ hiện tối đa 3 thành phố đầu tiên.").note() }
+        Section { Text("Trang đồng hồ chia 3 cột cho 3 thành phố đầu tiên (mặc định San Francisco, New York, Shanghai; không hiện giờ Việt Nam vì menu bar đã có).").note() }
     }
 }
 
@@ -196,16 +196,19 @@ struct ControlsPane: View {
 
 struct NotificationsPane: View {
     @AppStorage(Preferences.Key.notificationsEnabled) private var notificationsEnabled = true
+    @AppStorage(Preferences.Key.notificationsClearSidebar) private var clearSidebar = true
 
     var body: some View {
         Section {
             Toggle("Hiện thông báo trên notch và ẩn banner gốc", isOn: $notificationsEnabled)
+            Toggle("Đã hiện trên notch thì xóa khỏi Trung tâm thông báo (thanh bên)", isOn: $clearSidebar).disabled(!notificationsEnabled)
             LabeledContent("Quyền Trợ năng (Accessibility)") {
                 if AccessibilityPermission.isTrusted { Label("Đã cấp", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
                 else { Button("Cấp quyền…") { AccessibilityPermission.requestPrompt() } }
             }
         }
         Section { Text("Windify đọc banner qua Trợ năng rồi đẩy banner gốc ra ngoài màn hình. Banner được giữ ẩn khoảng 12 giây sau thông báo mới nhất, sau đó Trung tâm thông báo trở lại bình thường. Nếu banner không hiện lại, dùng menu ▸ \"Khôi phục Notification Center\".").note() }
+        Section { Text("Xóa khỏi thanh bên nghĩa là thông báo biến mất hẳn sau khi hiện ở notch (đóng banner bằng hành động \"Đóng\" của chính macOS). Thông báo có nút trả lời được giữ cho tới khi bạn trả lời xong hoặc đảo thu lại; nếu banner đã hết hạn thì nó bị xóa lần tới khi bạn mở Trung tâm thông báo.").note() }
     }
 }
 

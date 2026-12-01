@@ -32,6 +32,23 @@ enum DebugHooks {
             notifications.receive(RawNotification(id: UUID().uuidString, appName: "Messages", title: "Lan", subtitle: "",
                                                   body: "Tối nay 7h ăn cơm nhé, nhớ mang theo ô vì dự báo có mưa lớn"))
         }
+        // Thông báo có nút trả lời, bộ gửi GIẢ (ghi độ dài chữ ra log, không gửi đi đâu): thử ô nhập / thả tim / hết hạn.
+        hook("com.windify.debug.notif.fake.reply") {
+            notifications.replier = { _, text in
+                Debug.log("trả lời giả: \(text.count) ký tự")
+                try? await Task.sleep(for: .milliseconds(400))
+                return .sent
+            }
+            notifications.receive(RawNotification(id: UUID().uuidString, appName: "Messages", title: "Lan", subtitle: "",
+                                                  body: "Tối nay 7h ăn cơm nhé, nhớ mang theo ô", replyAction: "Name:Reply\nTarget:0x0\nSelector:(null)"))
+        }
+        hook("com.windify.debug.notif.fake.expired") {
+            notifications.replier = { _, _ in .expired }
+            notifications.receive(RawNotification(id: UUID().uuidString, appName: "Telegram", title: "Nam", subtitle: "",
+                                                  body: "Bạn ơi, file hôm qua gửi lại giúp mình với", replyAction: "Name:Reply\nTarget:0x0\nSelector:(null)"))
+        }
+        hook("com.windify.debug.sidebar.off") { notifications.debugForceClearSidebar(false) }
+        hook("com.windify.debug.sidebar.on") { notifications.debugForceClearSidebar(true) }
         hook("com.windify.debug.page.notifications") { model.expand(); model.select(pageID: "page.notifications") }
         hook("com.windify.debug.settings") { model.openSettings?() }
         hook("com.windify.debug.page.stat") { model.expand(); model.select(pageID: "page.stat") }
@@ -44,6 +61,9 @@ enum DebugHooks {
         hook("com.windify.debug.hud.brightness") { _ = controls.handle(key: .brightnessUp, isDown: true, fine: false) }
         hook("com.windify.debug.hud.brightness.down") { _ = controls.handle(key: .brightnessDown, isDown: true, fine: false) }
         hook("com.windify.debug.mode.awake") { modes.setKeepAwake(!modes.keepAwake, minutes: 30) }
+        hook("com.windify.debug.mode.mic") { modes.toggleMic() }
+        hook("com.windify.debug.mode.keylock") { modes.toggleKeyboardLock() }
+        hook("com.windify.debug.mode.keylock.short") { modes.setKeyboardLock(true, minutes: 1) }
         hook("com.windify.debug.expand") { model.expand() }
         hook("com.windify.debug.collapse") { model.collapse() }
         hook("com.windify.debug.page.shelf") { model.expand(); model.select(pageID: "page.shelf") }
@@ -55,7 +75,7 @@ enum DebugHooks {
         hook("com.windify.debug.music.lyrics") { nowPlaying.lyricsVisible.toggle() }
         hook("com.windify.debug.page.calendar") { model.expand(); model.select(pageID: "page.calendar") }
         hook("com.windify.debug.page.timer") { model.expand(); model.select(pageID: "page.timer") }
-        hook("com.windify.debug.page.clock") { model.expand(); model.select(pageID: "home.clock") }
+        hook("com.windify.debug.page.clock") { model.expand(); model.select(pageID: "page.clock") }
         hook("com.windify.debug.timer.quick") { timer.reset(); timer.setMode(.countdown); timer.setCountdown(10); timer.start() }
         hook("com.windify.debug.timer.pomodoro") { timer.reset(); timer.setMode(.pomodoro); timer.config.focus = 12; timer.config.shortBreak = 8; timer.start() }
         hook("com.windify.debug.timer.toggle") { timer.toggle() }

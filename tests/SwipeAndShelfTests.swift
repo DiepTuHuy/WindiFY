@@ -189,3 +189,20 @@ final class NavigationTests: XCTestCase {
         XCTAssertFalse(m.canSwipe(toward: 1))
     }
 }
+
+@MainActor
+final class PageOrderTests: XCTestCase {
+    func testInitialPageCanDifferFromFirstTab() {
+        let pages: [any IslandActivity] = [DemoActivity(id: "a", title: "", detail: ""), DemoActivity(id: "b", title: "", detail: ""), DemoActivity(id: "c", title: "", detail: "")]
+        XCTAssertEqual(IslandModel(pages: pages).selectedPageID, "a")
+        XCTAssertEqual(IslandModel(pages: pages, initialPageID: "b").selectedPageID, "b")
+        XCTAssertEqual(IslandModel(pages: pages, initialPageID: "zzz").selectedPageID, "a")   // id lạ: dùng trang đầu
+    }
+
+    func testTabSplitKeepsSettingsOnRightEnd() {
+        let pages = (0..<9).map { DemoActivity(id: "p\($0)", title: "", detail: "") as any IslandActivity }
+        let m = IslandModel(pages: pages)
+        XCTAssertEqual(m.leftTabs.map(\.id), ["p0", "p1", "p2", "p3", "p4"])
+        XCTAssertEqual(m.rightTabs.map(\.id), ["p5", "p6", "p7", "p8"])   // tab cuối đứng ngay trước nút Cài đặt
+    }
+}

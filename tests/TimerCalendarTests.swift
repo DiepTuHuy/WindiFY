@@ -116,7 +116,8 @@ final class WorldClockTests: XCTestCase {
 
     func testDecodeIgnoresUnknownZones() {
         XCTAssertEqual(WorldClock.decode("Asia/Tokyo, Nowhere/Land ,Europe/Paris"), ["Asia/Tokyo", "Europe/Paris"])
-        XCTAssertEqual(WorldClock.city("America/Los_Angeles"), "Los Angeles")
+        XCTAssertEqual(WorldClock.city("America/Los_Angeles"), "San Francisco")   // tên hiển thị thay cho Los Angeles
+        XCTAssertEqual(WorldClock.city("America/Chicago"), "Chicago")
     }
 }
 
@@ -312,7 +313,7 @@ final class SystemControlsTests: XCTestCase {
     }
 
     @MainActor func testApplyFocusAnnouncesChangesOnly() {
-        let m = ModesStore()
+        let m = ModesStore(mic: .inert)
         m.applyFocus(nil, announce: false)
         var changes: [FocusChange] = []; var actives: [Bool] = []
         m.onFocusChange = { changes.append($0) }; m.onActiveChange = { actives.append($0) }
@@ -326,7 +327,7 @@ final class SystemControlsTests: XCTestCase {
     }
 
     @MainActor func testKeepAwakeAssertionsComeAndGo() {
-        let m = ModesStore()
+        let m = ModesStore(mic: .inert)
         var events: [Bool] = []
         m.onActiveChange = { events.append($0) }
         m.setKeepAwake(true, minutes: 5)
@@ -334,5 +335,30 @@ final class SystemControlsTests: XCTestCase {
         m.setKeepAwake(false)
         XCTAssertFalse(m.keepAwake); XCTAssertNil(m.keepAwakeUntil)
         XCTAssertEqual(events, [true, false])
+    }
+}
+
+final class RequiredZonesTests: XCTestCase {
+    func testRequiredZonesAreSanFranciscoNewYorkShanghai() {
+        XCTAssertEqual(WorldClock.requiredZones.map(WorldClock.city), ["San Francisco", "New York", "Shanghai"])
+        XCTAssertEqual(WorldClock.defaultZones, WorldClock.requiredZones)
+        XCTAssertTrue(WorldClock.requiredZones.allSatisfy { TimeZone(identifier: $0) != nil })
+    }
+
+    func testWithRequiredZonesPrependsAndKeepsExtras() {
+        XCTAssertEqual(WorldClock.withRequiredZones(["America/New_York", "Asia/Shanghai"]), WorldClock.requiredZones)
+        XCTAssertEqual(WorldClock.withRequiredZones(["Asia/Tokyo", "America/New_York"]),
+                       WorldClock.requiredZones + ["Asia/Tokyo"])
+    }
+
+    func testSanFranciscoRowUsesLosAngelesTimeZone() {
+        let utc = ISO8601DateFormatter().date(from: "2026-12-01T16:00:00Z")!
+        let hcm = TimeZone(identifier: "Asia/Ho_Chi_Minh")!
+        let sf = WorldClock.row(zoneID: "America/Los_Angeles", at: utc, local: hcm, locale: Locale(identifier: "en_US_POSIX"))!
+        XCTAssertEqual(sf.city, "San Francisco"); XCTAssertEqual(sf.time, "08:00"); XCTAssertEqual(sf.difference, "-15h")
+    }
+
+    func testDaytimeIcon() {
+        XCTAssertTrue(ClockPageViewProbe.isDay("12:00")); XCTAssertFalse(ClockPageViewProbe.isDay("23:38")); XCTAssertFalse(ClockPageViewProbe.isDay("05:59"))
     }
 }

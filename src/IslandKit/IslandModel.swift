@@ -58,10 +58,11 @@ final class IslandModel {
     @ObservationIgnored private var closeTask: Task<Void, Never>?
     @ObservationIgnored private var transientTasks: [String: Task<Void, Never>] = [:]
 
-    init(pages: [any IslandActivity]) {
+    /// `initialPageID`: trang hiện khi mở đảo lần đầu (mặc định = trang đầu tiên; không khớp id nào thì dùng trang đầu).
+    init(pages: [any IslandActivity], initialPageID: String? = nil) {
         precondition(!pages.isEmpty)
         self.pages = pages
-        self.selectedPageID = pages[0].id
+        self.selectedPageID = pages.first { $0.id == initialPageID }?.id ?? pages[0].id
     }
     convenience init(home: any IslandActivity) { self.init(pages: [home]) }
 
@@ -94,6 +95,20 @@ final class IslandModel {
     /// Gọi mỗi ~40ms trong lúc giữ đảo mở, để cập nhật vị trí con trỏ (monitor chuột không chạy khi đang kéo).
     @ObservationIgnored var holdTick: (() -> Void)?
     private(set) var holdOpen = false
+
+    // MARK: Giữ đảo mở trong lúc soạn trả lời
+    /// Đang gõ / có bản nháp trả lời thông báo: đảo KHÔNG được thu lại (nếu không bản nháp mất giữa chừng).
+    private(set) var replyHold = false
+
+    /// Gọi khi bật/tắt giữ: controller trả bàn phím lại cho app đang dùng khi thôi giữ.
+    @ObservationIgnored var onReplyHoldChange: ((Bool) -> Void)?
+
+    func setReplyHold(_ on: Bool) {
+        guard on != replyHold else { return }
+        replyHold = on
+        onReplyHoldChange?(on)
+        Debug.log("giữ đảo cho bản nháp trả lời: \(on ? "bật" : "tắt")")
+    }
 
     func holdOpenWhileMouseDown() {
         guard !holdOpen else { return }
@@ -249,13 +264,17 @@ final class IslandModel {
         transientTasks[id] = schedule(after: duration) { [weak self] in self?.finishExpanded(id: id) }
     }
 
+    /// Một activity mở rộng (thông báo) đã hết hạn và bị gỡ.
+    @ObservationIgnored var onExpandedEnded: ((String) -> Void)?
+
     private func finishExpanded(id: String) {
-        if pointerInside {
+        if pointerInside || replyHold {
             transientTasks[id] = schedule(after: 1) { [weak self] in self?.finishExpanded(id: id) }
             return
         }
         center.remove(id: id)
         transientTasks[id] = nil
+        onExpandedEnded?(id)
         guard expandedActivity?.id == id || phase != .expanded else { return }
         settle()
     }
@@ -273,7 +292,7 @@ final class IslandModel {
 
     /// Đưa về trạng thái nghỉ phù hợp: peek nếu còn activity sống, ngược lại closed.
     func settle() {
-        if holdOpen { return }
+        if holdOpen || replyHold { return }
         if pointerInside, timing().hoverEnabled { expand(); return }
         setPhase(center.isEmpty ? .closed : .peek)
         if phase != .expanded { expandedActivity = nil }
