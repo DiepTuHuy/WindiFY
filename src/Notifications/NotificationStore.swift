@@ -59,6 +59,7 @@ final class NotificationStore {
         let want = trusted && enabled()
         if want, !started {
             started = true
+            AppIconResolver.shared.prepare()
             reader.start { [weak self] raw in Task { @MainActor in self?.receive(raw) } }
             Debug.log("thông báo: bắt đầu đọc banner")
         } else if !want, started {
@@ -85,7 +86,7 @@ final class NotificationStore {
     static func app(named name: String) -> NSRunningApplication? {
         NSWorkspace.shared.runningApplications.first { $0.localizedName == name }
     }
-    static func icon(for name: String) -> NSImage? { app(named: name)?.icon }
+    static func icon(for name: String) -> NSImage? { AppIconResolver.shared.icon(for: name) }
     @discardableResult static func open(appNamed name: String) -> Bool {
         guard let app = app(named: name) else { return false }
         return app.activate()

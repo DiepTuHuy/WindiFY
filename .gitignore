@@ -9,5 +9,5 @@ xcuserdata/
 *.xcuserstate
 *.xcworkspace/xcuserdata/
 
-# Packaged output (built by Windify/package.sh)
+# Packaged output (built by scripts/package.sh)
 dist/

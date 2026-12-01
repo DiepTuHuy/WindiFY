@@ -30,7 +30,7 @@ jobs:
           cmake --build .
 
       - name: Package app (ad-hoc signed)
-        run: ADHOC=1 Windify/package.sh
+        run: ADHOC=1 scripts/package.sh
 
       - name: Publish release
         env:

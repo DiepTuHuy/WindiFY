@@ -1,9 +1,9 @@
 #!/bin/bash
-# Đóng gói Windify: build Release (arm64, tối ưu kích thước) -> ../dist/Windify.app và ../dist/Windify.zip.
+# Đóng gói Windify: build Release (arm64, tối ưu kích thước) -> dist/Windify.app và dist/Windify.zip (ở gốc repo).
 # Chạy trên macOS có Xcode (Docker không build được app macOS: container là Linux, không có AppKit/Metal/SkyLight).
 set -euo pipefail
-cd "$(dirname "$0")"
-DIST="$(cd .. && pwd)/dist"
+cd "$(dirname "$0")/.."
+DIST="$PWD/dist"
 DD="${TMPDIR:-/tmp}/windify-package-dd"
 
 xcodegen generate >/dev/null

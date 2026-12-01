@@ -79,12 +79,23 @@ cd ThirdParty/mediaremote-adapter
 mkdir -p build && cd build && cmake .. && cmake --build . && cd ../../..
 
 # Generate the project and build a ready-to-run app in dist/
-cd Windify
-ADHOC=1 ./package.sh
-open ../dist/Windify.app
+ADHOC=1 scripts/package.sh
+open dist/Windify.app
 ```
 
-To work on the code, run `xcodegen generate` in `Windify/` and open `Windify.xcodeproj`. Set `DEVELOPMENT_TEAM` in `Windify/project.yml` to your own Apple team first.
+To work on the code, run `xcodegen generate` in the repo root and open `Windify.xcodeproj`. Set `DEVELOPMENT_TEAM` in `project.yml` to your own Apple team first. Run the tests with `xcodebuild test -project Windify.xcodeproj -scheme Windify -destination 'platform=macOS'`.
+
+## Project structure
+
+```
+src/          Swift source of the app (App, IslandKit, Activities, Notifications, ...)
+tests/        Unit tests (WindifyTests target)
+docs/         ARCHITECTURE.md, README images (images/), M0 experiments (spikes/)
+scripts/      package.sh (Release build into dist/), run-release.sh
+ThirdParty/   mediaremote-adapter (git submodule)
+project.yml   XcodeGen spec; Windify.xcodeproj is generated from it
+dist/         Packaged app and zip (git-ignored, created by scripts/package.sh)
+```
 
 ## Good to know
 

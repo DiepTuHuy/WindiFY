@@ -22,7 +22,7 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		915ACDDCA1BB2AD0CAC15C8C /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
+		D4FCDD26616D9EEDDB62C865 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				App/Info.plist,
@@ -32,25 +32,25 @@
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		66B8B0E3FB38CDB41A6D2188 /* Sources */ = {
+		4CFAF0B2D0A38E8F180912F8 /* src */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
-				915ACDDCA1BB2AD0CAC15C8C /* PBXFileSystemSynchronizedBuildFileExceptionSet */,
+				D4FCDD26616D9EEDDB62C865 /* PBXFileSystemSynchronizedBuildFileExceptionSet */,
 			);
 			explicitFileTypes = {
 			};
 			explicitFolders = (
 			);
-			path = Sources;
+			path = src;
 			sourceTree = "<group>";
 		};
-		95E46466BBD00D0BD61C42C5 /* Tests */ = {
+		B3C4DC9CA924251761425F1F /* tests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			explicitFileTypes = {
 			};
 			explicitFolders = (
 			);
-			path = Tests;
+			path = tests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -59,8 +59,8 @@
 		1DED2C9D80003BE196DEFF4E = {
 			isa = PBXGroup;
 			children = (
-				66B8B0E3FB38CDB41A6D2188 /* Sources */,
-				95E46466BBD00D0BD61C42C5 /* Tests */,
+				4CFAF0B2D0A38E8F180912F8 /* src */,
+				B3C4DC9CA924251761425F1F /* tests */,
 				FC8CA03774591BDC11267538 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -90,7 +90,7 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				66B8B0E3FB38CDB41A6D2188 /* Sources */,
+				4CFAF0B2D0A38E8F180912F8 /* src */,
 			);
 			name = Windify;
 			packageProductDependencies = (
@@ -112,7 +112,7 @@
 				7D7386A1221A174EE6A2B300 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
-				95E46466BBD00D0BD61C42C5 /* Tests */,
+				B3C4DC9CA924251761425F1F /* tests */,
 			);
 			name = WindifyTests;
 			packageProductDependencies = (
@@ -195,7 +195,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -e\nSRC=\"$SRCROOT/../ThirdParty/mediaremote-adapter\"\nAPP=\"$CODESIGNING_FOLDER_PATH\"\nmkdir -p \"$APP/Contents/Frameworks\" \"$APP/Contents/Resources\"\nrsync -a --delete \"$SRC/build/MediaRemoteAdapter.framework/\" \"$APP/Contents/Frameworks/MediaRemoteAdapter.framework/\"\ncp \"$SRC/bin/mediaremote-adapter.pl\" \"$APP/Contents/Resources/mediaremote-adapter.pl\"\n# Giữ chữ ký ad-hoc như bản đã thử ở spike S3 (perl của Apple nạp framework này).\ncodesign --force --sign - \"$APP/Contents/Frameworks/MediaRemoteAdapter.framework\"\n";
+			shellScript = "set -e\nSRC=\"$SRCROOT/ThirdParty/mediaremote-adapter\"\nAPP=\"$CODESIGNING_FOLDER_PATH\"\nmkdir -p \"$APP/Contents/Frameworks\" \"$APP/Contents/Resources\"\nrsync -a --delete \"$SRC/build/MediaRemoteAdapter.framework/\" \"$APP/Contents/Frameworks/MediaRemoteAdapter.framework/\"\ncp \"$SRC/bin/mediaremote-adapter.pl\" \"$APP/Contents/Resources/mediaremote-adapter.pl\"\n# Giữ chữ ký ad-hoc như bản đã thử ở spike S3 (perl của Apple nạp framework này).\ncodesign --force --sign - \"$APP/Contents/Frameworks/MediaRemoteAdapter.framework\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -404,7 +404,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = Sources/App/Info.plist;
+				INFOPLIST_FILE = src/App/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -423,7 +423,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = Sources/App/Info.plist;
+				INFOPLIST_FILE = src/App/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",

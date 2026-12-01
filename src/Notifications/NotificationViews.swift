@@ -7,6 +7,10 @@ struct AppIconView: View {
         Group {
             if let icon = NotificationStore.icon(for: appName) {
                 Image(nsImage: icon).resizable().interpolation(.high)
+            } else if let letter = Self.letter(appName) {
+                // Không tìm được biểu tượng (vd. app chỉ có trên iPhone): chữ cái đầu của tên app trên nền màu cố định theo tên.
+                Text(letter).font(.system(size: size * 0.5, weight: .semibold, design: .rounded)).foregroundStyle(.white)
+                    .frame(width: size, height: size).background(Self.color(appName).gradient)
             } else {
                 Image(systemName: "bell.fill").font(.system(size: size * 0.5)).foregroundStyle(.white.opacity(0.85))
                     .frame(width: size, height: size).background(Color.white.opacity(0.12))
@@ -14,6 +18,20 @@ struct AppIconView: View {
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: size * 0.23, style: .continuous))
+    }
+
+    /// Chữ cái đầu để vẽ thay biểu tượng; tên chung chung ("Thông báo", rỗng) thì dùng hình chuông.
+    static func letter(_ name: String) -> String? {
+        let n = name.trimmingCharacters(in: .whitespaces)
+        guard !n.isEmpty, n != "Thông báo", let c = n.first, c.isLetter || c.isNumber else { return nil }
+        return String(c).uppercased()
+    }
+
+    /// Màu ổn định theo tên (cùng app luôn cùng màu).
+    static func color(_ name: String) -> Color {
+        var h: UInt32 = 5381
+        for u in name.unicodeScalars { h = h &* 33 &+ u.value }
+        return Color(hue: Double(h % 360) / 360, saturation: 0.55, brightness: 0.75)
     }
 }
 
