@@ -1,6 +1,6 @@
 ## License
 
-Windify is released under the **PolyForm Noncommercial License 1.0.0**. Personal and other non-commercial use is free. Commercial use (selling the app or a modified version, or using it in a business) needs permission from the author.
+Windify is open source under the **MIT License**.
 
 ## Install
 
