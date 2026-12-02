@@ -10,7 +10,7 @@ import QuartzCore
 @MainActor
 final class LensGlassView: NSView {
     /// Vùng phủ của kính (điểm): rộng nhất ~636pt + dư cho lò xo nảy, cao nhất ~240pt. Bộ đệm vẽ, vùng chụp nền tỉ lệ với diện tích này.
-    static let region = CGSize(width: 720, height: 300)
+    static let region = CGSize(width: 800, height: 300)
     private let metalLayer = CAMetalLayer()
     private let renderer: LensRenderer
     let backdrop: ScreenBackdrop

@@ -177,7 +177,7 @@ struct StatsPane: View {
         Section {
             Toggle("Báo trên notch khi cắm sạc, rút sạc hoặc đầy pin", isOn: $powerToast)
         }
-        Section { Text("Tab \"Thống kê\" hiện RAM hệ thống và pin kèm thời gian ước tính. Chỉ lấy mẫu RAM khi tab đang mở nên không tốn tài nguyên lúc nghỉ.").note() }
+        Section { Text("Tab \"Thống kê\" hiện CPU, RAM hệ thống và pin kèm thời gian ước tính. Chỉ lấy mẫu khi tab đang mở nên không tốn tài nguyên lúc nghỉ.").note() }
     }
 }
 

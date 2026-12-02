@@ -1,13 +1,14 @@
 import SwiftUI
 
-/// Trang Stat: RAM hệ thống + pin (ước tính thời gian còn lại / đầy).
+/// Trang Stat: CPU, RAM hệ thống + pin (ước tính thời gian còn lại / đầy).
 @MainActor
 final class StatPage: IslandActivity {
     let id = "page.stat"
     let priority = 0
     let symbol = "gauge.with.dots.needle.50percent"
     let store: StatStore
-    var expandedSize: CGSize { CGSize(width: 580, height: 150) }
+    /// Ba cột: CPU, RAM, pin.
+    let expandedSize = CGSize(width: 760, height: 150)
 
     init(store: StatStore) { self.store = store }
     func expanded() -> AnyView { AnyView(StatView(store: store)) }
@@ -21,12 +22,17 @@ private struct StatView: View {
     let store: StatStore
 
     var body: some View {
-        HStack(alignment: .center, spacing: 18) {
-            MemoryColumn(memory: store.memory, history: store.history)
-            Rectangle().fill(.white.opacity(0.12)).frame(width: 1).padding(.vertical, 8)
-            BatteryColumn(battery: store.battery)
+        VStack(spacing: 10) {
+            HStack(alignment: .center, spacing: 12) {
+                // Bề ngang cố định cho CPU và RAM, cột pin lấy phần còn lại (chữ pin dài nhất: "Chu kỳ sạc 100 · sức khỏe 96%").
+                CPUColumn(cpu: store.cpu, history: store.cpuHistory).frame(width: 196)
+                divider
+                MemoryColumn(memory: store.memory, history: store.history).frame(width: 218)
+                divider
+                BatteryColumn(battery: store.battery)
+            }
         }
-        .padding(.horizontal, 24)
+        .padding(.horizontal, 22)
         .padding(.top, 14)
         .padding(.bottom, 12)
         .foregroundStyle(.white)
@@ -34,6 +40,8 @@ private struct StatView: View {
         .onDisappear { store.endSampling() }
     }
 }
+
+private var divider: some View { Rectangle().fill(.white.opacity(0.12)).frame(width: 1).padding(.vertical, 8) }
 
 /// Vòng tiến độ có số ở giữa.
 private struct Ring: View {
@@ -44,17 +52,53 @@ private struct Ring: View {
 
     var body: some View {
         ZStack {
-            Circle().stroke(.white.opacity(0.14), lineWidth: 7)
+            Circle().stroke(.white.opacity(0.14), lineWidth: 6.5)
             Circle().trim(from: 0, to: max(0.01, min(1, fraction)))
-                .stroke(tint, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                .stroke(tint, style: StrokeStyle(lineWidth: 6.5, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             VStack(spacing: 0) {
-                Text(label).font(.system(size: 19, weight: .semibold, design: .rounded)).monospacedDigit()
+                Text(label).font(.system(size: 18, weight: .semibold, design: .rounded)).monospacedDigit()
                 if let overlay { Image(systemName: overlay).font(.system(size: 9, weight: .bold)).foregroundStyle(tint) }
             }
         }
-        .frame(width: 72, height: 72)
+        .frame(width: 66, height: 66)
         .animation(.smooth(duration: 0.4), value: fraction)
+    }
+}
+
+private struct CPUColumn: View {
+    let cpu: CPUInfo?
+    let history: [Double]
+
+    private var tint: Color {
+        guard let c = cpu?.total else { return statGreen }
+        return c >= 0.9 ? statRed : (c >= 0.7 ? statYellow : statGreen)
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Ring(fraction: cpu?.total ?? 0, tint: tint, label: cpu.map { "\(Int(($0.total * 100).rounded()))%" } ?? "–")
+            VStack(alignment: .leading, spacing: 3) {
+                Text("CPU").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.6))
+                if let c = cpu {
+                    Text("\(c.cores) lõi").font(.system(size: 14, weight: .semibold, design: .rounded)).monospacedDigit()
+                    detail("Người dùng", c.user); detail("Hệ thống", c.system); detail("Rảnh", c.idle)
+                    Sparkline(values: history, tint: tint).frame(height: 14).padding(.top, 1)
+                } else {
+                    Text("Đang đọc…").font(.system(size: 12)).foregroundStyle(.white.opacity(0.5))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func detail(_ name: String, _ fraction: Double) -> some View {
+        HStack(spacing: 4) {
+            Text(name).foregroundStyle(.white.opacity(0.5))
+            Text("\(Int((fraction * 100).rounded()))%").monospacedDigit()
+        }
+        .font(.system(size: 10.5))
     }
 }
 
@@ -111,7 +155,7 @@ private struct BatteryColumn: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Pin").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.6))
                     Text(headline(b)).font(.system(size: 14, weight: .semibold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.8)
-                    Text(caption(b)).font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
+                    Text(caption(b)).font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.55)).lineLimit(1).minimumScaleFactor(0.85)
                     if let w = b.watts, abs(w) >= 0.1 { line("Công suất", String(format: "%@%.1f W", w > 0 ? "+" : "−", abs(w))) }
                     if let a = b.adapterWatts, b.onAC { line("Bộ sạc", "\(a) W") }
                     if let c = b.cycleCount { line("Chu kỳ sạc", "\(c)\(b.healthPercent.map { " · sức khỏe \($0)%" } ?? "")") }

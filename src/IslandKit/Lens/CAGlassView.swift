@@ -19,7 +19,7 @@ final class CAGlassView: NSView {
         var extra: [String: Double] = [:]
     }
 
-    static let region = CGSize(width: 720, height: 300)
+    static let region = CGSize(width: 800, height: 300)
     private let shape: LensShapeState
     private let backdrop: CALayer
     private let element: CALayer
