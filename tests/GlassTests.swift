@@ -97,6 +97,17 @@ final class GlassTests: XCTestCase {
         let unshown = NSWindow(contentRect: .zero, styleMask: [], backing: .buffered, defer: true)   // chưa hiện: windowNumber <= 0 phải bị bỏ qua
         SkyLightSpace.island.attach([unshown])
     }
+
+    func testBottomEdgeLightIsBuiltWithAppleEffectAndHairlineThickness() throws {
+        try XCTSkipUnless(CAGlassView.isAvailable)
+        let e = try XCTUnwrap(CAGlassView.makeEdgeLight())
+        XCTAssertEqual(e.sdf.name, "edgelight")
+        let eff = try XCTUnwrap(e.sdf.value(forKey: "effect") as? NSObject)
+        XCTAssertEqual(String(describing: type(of: eff)), "CASDFKeyFillHighlightEffect")
+        XCTAssertEqual((eff.value(forKey: "keyHeight") as? NSNumber)?.doubleValue, 1)     // 1 ~ vạch sáng mảnh ~1pt (2px) như ảnh mẫu (2 từng bị chê quá dày)
+        XCTAssertEqual((eff.value(forKey: "keyAngle") as? NSNumber)?.doubleValue ?? 0, -Double.pi / 2, accuracy: 1e-6)   // ánh sáng chiếu vào đáy
+        XCTAssertNotNil(CAGlassView(shape: LensShapeState()))
+    }
 }
 
 @MainActor

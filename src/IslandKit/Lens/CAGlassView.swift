@@ -25,6 +25,12 @@ final class CAGlassView: NSView {
     private let element: CALayer
     private let sdf: CALayer
     private let darken = CAGradientLayer()
+    /// Cạnh sáng ở đáy đảo: chính hiệu ứng `CASDFKeyFillHighlightEffect` mà `NSGlassEffectView` của Apple dùng cho mép kính (nằm trên kính và lớp tối).
+    private let edge: CALayer?
+    private let edgeElement: CALayer?
+    /// Mặt nạ hai lớp: ngang (sáng đều hai bên, giữa dịu hơn, tắt sát hai đầu như ảnh mẫu) và dọc (chỉ dải đáy).
+    private let edgeMaskH = CAGradientLayer()
+    private let edgeMask = CAGradientLayer()
     private var link: CADisplayLink?
     private let style: Style
 
@@ -96,10 +102,46 @@ final class CAGlassView: NSView {
         return (backdrop, sdf, element)
     }
 
+    // MARK: Cạnh sáng đáy
+    /// Thông số cạnh sáng: góc là hướng ÁNH SÁNG đến mép (rad), `height` = độ dày vạch sáng (1 ~ 1pt = 2px Retina, như ảnh mẫu của người dùng; 0,5 chỉ 1px; 2 ~ 2pt bị chê quá dày; đo bằng profile độ sáng ngang mép), `spread` = độ rộng góc sáng.
+    /// Cả đèn chính lẫn đèn phụ cùng chiếu vào đáy nên chỉ cạnh dưới sáng. Chỉnh khi thử: WINDIFY_HL_SET="keyAngle=-1.57,keyHeight=1".
+    static let edgeDefaults: [String: Double] = [
+        "keyAngle": -Double.pi / 2, "keyHeight": 1, "keySpread": 2.2, "keyAmount": 0.8,
+        "fillAngle": -Double.pi / 2, "fillHeight": 1, "fillSpread": 2.2, "fillAmount": 0.5,
+        "curvature": 0.75,
+    ]
+    /// Chiều cao (pt) của dải cạnh dưới được giữ lại (phần trên mờ dần tới 0). `WINDIFY_EDGE_FADE` để chỉnh.
+    static let edgeBand: Double = env("WINDIFY_EDGE_FADE") ?? 34
+
+    static func makeEdgeLight() -> (sdf: CALayer, element: CALayer)? {
+        guard ProcessInfo.processInfo.environment["WINDIFY_GLASS_NORIM"] == nil,
+              let sdfCls = layerClass("CASDFLayer"), let elCls = layerClass("CASDFElementLayer"),
+              let effCls = NSClassFromString("CASDFKeyFillHighlightEffect") as? NSObject.Type else { return nil }
+        let eff = effCls.init()
+        var props = edgeDefaults
+        if let raw = ProcessInfo.processInfo.environment["WINDIFY_HL_SET"] {
+            for pair in raw.split(separator: ",") { let kv = pair.split(separator: "=").map(String.init); if kv.count == 2, let d = Double(kv[1]) { props[kv[0]] = d } }
+        }
+        for (k, v) in props {
+            // Khóa lạ gây NSUnknownKeyException: chỉ ghi thuộc tính có setter thật.
+            if eff.responds(to: NSSelectorFromString("set" + k.prefix(1).uppercased() + k.dropFirst() + ":")) { eff.setValue(v, forKey: k) }
+        }
+        let sdf = sdfCls.init(), element = elCls.init()
+        sdf.name = "edgelight"
+        guard sdf.responds(to: NSSelectorFromString("setEffect:")) else { return nil }
+        sdf.setValue(eff, forKey: "effect")
+        let holder = CALayer(); holder.frame = .zero
+        holder.addSublayer(element); sdf.addSublayer(holder)
+        sdf.isOpaque = false
+        return (sdf, element)
+    }
+
     init?(shape: LensShapeState, style: Style = Style()) {
         guard let layers = Self.makeLayers(style: style) else { return nil }
         self.shape = shape; self.style = style
         backdrop = layers.backdrop; sdf = layers.sdf; element = layers.element
+        let e = Self.makeEdgeLight()
+        edge = e?.sdf; edgeElement = e?.element
         super.init(frame: CGRect(origin: .zero, size: Self.region))
         wantsLayer = true
         layer?.masksToBounds = true
@@ -111,6 +153,17 @@ final class CAGlassView: NSView {
         darken.masksToBounds = true
         layer?.addSublayer(darken)
         if ProcessInfo.processInfo.environment["WINDIFY_GLASS_NODARKEN"] != nil { darken.isHidden = true }
+        if let edge {
+            edgeMask.startPoint = CGPoint(x: 0.5, y: 1); edgeMask.endPoint = CGPoint(x: 0.5, y: 0)      // y=1 là mép trên
+            edgeMask.colors = [CGColor(gray: 0, alpha: 0), CGColor(gray: 0, alpha: 1)]
+            edgeMaskH.startPoint = CGPoint(x: 0, y: 0.5); edgeMaskH.endPoint = CGPoint(x: 1, y: 0.5)
+            // Sáng đều hai bên, giữa dịu hơn một chút (người dùng: "dàn ánh sáng ra đều 2 bên, ở giữa bớt sáng"); chỉ tắt ở sát hai đầu.
+            edgeMaskH.colors = [0, 1, 0.55, 1, 0].map { CGColor(gray: 0, alpha: $0) }
+            edgeMaskH.locations = [0.02, 0.16, 0.5, 0.84, 0.98]
+            edgeMaskH.mask = edgeMask
+            edge.mask = edgeMaskH
+            layer?.addSublayer(edge)
+        }
         isHidden = true
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -187,6 +240,16 @@ final class CAGlassView: NSView {
         darken.frame = CGRect(x: x, y: H - h, width: w, height: h)
         darken.cornerRadius = R
         darken.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]        // chỉ hai góc DƯỚI
+        if let edge, let edgeElement {
+            edge.frame = bounds
+            edgeElement.frame = element.frame
+            edgeElement.cornerRadius = R
+            // Chỉ giữ dải đáy: mặt nạ phủ thân đảo, trong suốt ở trên, đặc ở `edgeBand` pt cuối.
+            edgeMaskH.frame = CGRect(x: x - 4, y: H - h, width: w + 8, height: h)
+            edgeMask.frame = edgeMaskH.bounds
+            let solidFrom = min(0.98, max(0.02, 1 - CGFloat(Self.edgeBand) / max(h, 1)))
+            edgeMask.locations = [NSNumber(value: Double(solidFrom * 0.55)), NSNumber(value: Double(solidFrom))]
+        }
         CATransaction.commit()
     }
 }
