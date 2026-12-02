@@ -138,19 +138,29 @@ final class CAGlassView: NSView {
         shape.ready = true
     }
 
-    func fadeOutQuickly() {
+    /// Tắt kính sau `delay` giây (chờ lớp đen của SwiftUI phủ kín thân đảo đang co, nếu không thân đảo "bật" từ trong suốt sang đen).
+    /// `reveal()` hủy lần tắt đang chờ (đảo mở lại ngay).
+    func fadeOutQuickly(after delay: TimeInterval = 0) {
         guard !isHidden else { return }
-        NSAnimationContext.runAnimationGroup { ctx in ctx.duration = 0.04; animator().alphaValue = 0 }
+        pendingFade?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, !self.isHidden else { return }
+            NSAnimationContext.runAnimationGroup { ctx in ctx.duration = 0.04; self.animator().alphaValue = 0 }
+        }
+        pendingFade = work
+        if delay > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work) } else { work.perform() }
     }
+    private var pendingFade: DispatchWorkItem?
 
     func deactivate() {
+        pendingFade?.cancel(); pendingFade = nil
         link?.invalidate(); link = nil
         isHidden = true
         alphaValue = 1
         shape.ready = false
     }
 
-    func reveal() { alphaValue = 1 }
+    func reveal() { pendingFade?.cancel(); pendingFade = nil; alphaValue = 1 }
 
     @objc private func tick(_ l: CADisplayLink) {
         let moving = shape.advance(to: l.targetTimestamp)

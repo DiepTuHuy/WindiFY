@@ -134,7 +134,7 @@ final class IslandController {
             if lp.parent == nil { lp.setFrame(lensFrame(), display: false); panel.addChildWindow(lp, ordered: .below); lp.orderFront(nil) }
             v.reveal(); v.activate()
         } else if let v = caGlass, caStopTask == nil {
-            v.fadeOutQuickly()
+            v.fadeOutQuickly(after: IslandRootView.glassCoverDuration + 0.03)
             caStopTask = Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .milliseconds(700))
                 guard !Task.isCancelled, let self, let v = self.caGlass else { return }

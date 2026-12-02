@@ -14,6 +14,8 @@ struct IslandRootView: View {
     /// gắn `.animation(_, value:)` lên chính lớp nền sẽ ghi đè lò xo bong bóng của lớp đó (đã đo, xem ARCHITECTURE.md mục 20).
     @State private var glassMix: Double = 0
     @State private var showGlass = false
+    /// Thời gian lớp đen phủ lại kính khi đảo thu về (xem `updateGlass`); `IslandController` chờ đúng chừng đó rồi mới tắt cửa sổ kính.
+    static let glassCoverDuration = 0.20
     /// Độ tối nhẹ của kính để chữ trắng còn đọc được (WINDIFY_GLASS_DIM để thử mức khác, 0...1).
     private static let glassDim = CGFloat(Double(ProcessInfo.processInfo.environment["WINDIFY_GLASS_DIM"] ?? "") ?? 0.06)
     /// Gradient đen -> kính mượt (xấp xỉ smootherstep từ 46% đến 92% chiều cao): điểm giữa ~69%, đen : kính ~ 7 : 3 mà không có ranh giới cứng.
@@ -107,9 +109,11 @@ struct IslandRootView: View {
             showGlass = true
             withAnimation(.easeInOut(duration: 0.36).delay(0.14)) { glassMix = 1 }
         } else {
-            withAnimation(.easeOut(duration: 0.035)) { glassMix = 0 }
+            // Đen phủ lại TỪ TỪ theo nhịp đảo đang co (trước đây 35ms, hợp lúc đảo co chỉ vài khung; nay đảo còn to ~0,3s nên 35ms làm thân
+            // đảo "bật" từ trong suốt sang đen = một khung chớp). Kính chỉ được gỡ sau khi đen đã phủ kín.
+            withAnimation(.easeInOut(duration: Self.glassCoverDuration)) { glassMix = 0 }
             Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(50))   // chờ đen phủ lại rồi mới gỡ lớp kính
+                try? await Task.sleep(for: .seconds(Self.glassCoverDuration + 0.03))
                 if !(model.phase == .expanded && glassEnabled) { showGlass = false }
             }
         }
@@ -132,7 +136,7 @@ struct IslandRootView: View {
                         if a.peekExtraHeight > 0 { a.below().frame(height: a.peekExtraHeight) }     // peek dọc: đảo dãn xuống dưới notch
                     }
                     .id("peek.\(a.id)")
-                    .transition(.bubble)
+                    .transition(.bubblePeek(afterCollapse: !model.growing))
                 }
             case .expanded:
                 let a = model.expandedActivity ?? model.home
@@ -141,15 +145,15 @@ struct IslandRootView: View {
                         // Các trang cố định trượt ngang như băng chuyền; vuốt hoặc bấm tab đều dùng chung.
                         PageCarousel(model: model)
                             .padding(.top, model.notch.height)
-                            .transition(.bubble)
+                            .transition(.bubbleExpanded)
                     } else {
                         a.expanded()
                             .padding(.top, model.notch.height)
                             .id("open.\(a.id)")
-                            .transition(.bubble)
+                            .transition(.bubbleExpanded)
                     }
                     ExpandedHeader(model: model)
-                        .transition(.bubble)
+                        .transition(.bubbleExpanded)
                 }
             }
         }
