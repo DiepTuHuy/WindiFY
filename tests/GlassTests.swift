@@ -87,6 +87,16 @@ final class GlassTests: XCTestCase {
         // không có bước nhảy lớn giữa hai điểm liền kề (mượt)
         for i in 1..<stops.count { XCTAssertLessThan(abs(stops[i].1 - stops[i - 1].1), 0.09) }
     }
+
+    /// Đảo nằm trong space riêng của SkyLight để vẫn hiện ở Mission Control (cửa sổ thường bị ẩn ở đó; đã đo bằng CGWindowList: onscreen=false -> 1).
+    func testIslandSpaceIsSeparateFromLockScreenSpaceAndIgnoresInvalidWindows() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.isOperatingSystemAtLeast(OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 0)))
+        XCTAssertTrue(SkyLightSpace.island.isAvailable)
+        XCTAssertFalse(SkyLightSpace.island === SkyLightSpace.shared)
+        SkyLightSpace.island.attach([])                                  // không cửa sổ: không làm gì, không lỗi
+        let unshown = NSWindow(contentRect: .zero, styleMask: [], backing: .buffered, defer: true)   // chưa hiện: windowNumber <= 0 phải bị bỏ qua
+        SkyLightSpace.island.attach([unshown])
+    }
 }
 
 @MainActor
@@ -135,4 +145,5 @@ private struct ProbeLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
+
 }
