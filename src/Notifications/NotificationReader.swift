@@ -386,11 +386,14 @@ final class NotificationReader: @unchecked Sendable {
         let sinceClick = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown)
         guard Self.shouldSpeculativelyHide(secondsSinceClick: sinceClick) else { return }
         var moved = false
-        for w in ncWindows(nc.app) where position(w) != offscreenPoint { setPosition(w, offscreenPoint); moved = true }
-        if moved {
+        let windows = ncWindows(nc.app)
+        for w in windows where position(w) != offscreenPoint { setPosition(w, offscreenPoint); moved = true }
+        if !windows.isEmpty {
             offscreen = true
-            policy.sawNewBanner(at: Date())      // giữ ẩn trong khoảng giữ; nếu là panel thì tick sẽ thả
-            Debug.log("thông báo: dời nhanh cửa sổ NC ra ngoài (đường nhanh)")
+            // Giữ ẩn trong khoảng giữ kể cả khi cửa sổ ĐÃ đậu sẵn ngoài màn hình (sau khi đóng banner ta không trả nó về (0,0) nữa): nếu không, lần đọc AX đầu
+            // chưa thấy chữ của banner mới sẽ khiến `tick` coi như hết giữ và trả cửa sổ về (0,0) = banner lộ ra. Nếu là panel thì tick sẽ thả.
+            policy.sawNewBanner(at: Date())
+            if moved { Debug.log("thông báo: dời nhanh cửa sổ NC ra ngoài (đường nhanh)") }
         }
     }
 

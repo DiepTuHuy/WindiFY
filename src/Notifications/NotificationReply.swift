@@ -57,20 +57,14 @@ extension NotificationReader {
         if AXUIElementPerformAction(el, action as CFString) == .success {
             live[key] = nil; shown.remove(key)
             Debug.log("thông báo: đã đóng banner (xóa khỏi thanh bên)")
-            // Hết banner: cửa sổ NC sắp biến mất khỏi cây AX (và nếu nó còn nằm ở (-3000,-3000) thì kẹt ở đó mãi, panel và banner sau đó vô hình).
-            // Chỉ còn lúc này mới dời được: thả giữ-ẩn và trả nó về (0,0) NGAY sau khi đóng (banner đã đang thu vào).
+            // Hết banner. KHÔNG trả cửa sổ NC về (0,0) và KHÔNG thả giữ-ẩn ở đây: banner còn đang trượt ra ~0,3s, đặt cửa sổ về (0,0) lúc này làm banner
+            // gốc lộ ra một khung (đã đo: cửa sổ ở (0,0) ~8ms rồi `fastHide` dời lại, và nó biến khỏi cây AX cùng lúc banner hết trượt, kẹt ở (-3000,-3000)
+            // dù có trả về hay không). Để cửa sổ đậu ngoài màn hình: banner kế tiếp được tạo ngay tại đó nên cũng không lộ. Panel (người dùng bấm đồng hồ) vẫn
+            // được trả về (0,0) bởi `tick` khi thấy panel.
             if live.isEmpty {
-                policy.release(); restoreWindowsAfterClose()
-                burstUntil = min(burstUntil, Date().addingTimeInterval(1))     // banner đã đóng, cửa sổ đã trả: hết cần hỏi dồn dập (trước đây hỏi tiếp ~14s)
+                burstUntil = min(burstUntil, Date().addingTimeInterval(1))     // banner đã đóng: hết cần hỏi dồn dập (trước đây hỏi tiếp ~14s)
             }
         }
-    }
-
-    func restoreWindowsAfterClose() {
-        guard let nc = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.notificationcenterui").first else { return }
-        let app = AXUIElementCreateApplication(nc.processIdentifier)
-        for w in ncWindows(app) where position(w) != .zero { setPosition(w, .zero) }
-        offscreen = false
     }
 
     /// Đảo đã thu lại: đóng mọi banner còn sống đã hiện ở notch (gồm cả banner có nút trả lời).
