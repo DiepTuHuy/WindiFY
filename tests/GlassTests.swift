@@ -88,14 +88,12 @@ final class GlassTests: XCTestCase {
         for i in 1..<stops.count { XCTAssertLessThan(abs(stops[i].1 - stops[i - 1].1), 0.09) }
     }
 
-    /// Đảo nằm trong space riêng của SkyLight để vẫn hiện ở Mission Control (cửa sổ thường bị ẩn ở đó; đã đo bằng CGWindowList: onscreen=false -> 1).
-    func testIslandSpaceIsSeparateFromLockScreenSpaceAndIgnoresInvalidWindows() throws {
-        try XCTSkipUnless(ProcessInfo.processInfo.isOperatingSystemAtLeast(OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 0)))
-        XCTAssertTrue(SkyLightSpace.island.isAvailable)
-        XCTAssertFalse(SkyLightSpace.island === SkyLightSpace.shared)
-        SkyLightSpace.island.attach([])                                  // không cửa sổ: không làm gì, không lỗi
-        let unshown = NSWindow(contentRect: .zero, styleMask: [], backing: .buffered, defer: true)   // chưa hiện: windowNumber <= 0 phải bị bỏ qua
-        SkyLightSpace.island.attach([unshown])
+    /// Đảo phải hiện cả ở Mission Control: cờ `.transient` của cửa sổ nghĩa là "bị Exposé/Mission Control ẩn" và thắng `.stationary` (đã đo bằng ảnh chụp).
+    func testIslandPanelIsNotTransientSoItStaysInMissionControl() {
+        let p = IslandPanel(contentRect: .zero)
+        XCTAssertFalse(p.collectionBehavior.contains(.transient))
+        XCTAssertTrue(p.collectionBehavior.contains(.stationary))
+        XCTAssertTrue(p.collectionBehavior.contains(.canJoinAllSpaces))
     }
 
     func testBottomEdgeLightIsBuiltWithAppleEffectAndHairlineThickness() throws {

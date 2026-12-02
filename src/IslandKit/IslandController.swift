@@ -131,7 +131,7 @@ final class IslandController {
                 lensPanel = lp; caGlass = v
             }
             guard let v = caGlass, let lp = lensPanel else { return }
-            if lp.parent == nil { lp.setFrame(lensFrame(), display: false); panel.addChildWindow(lp, ordered: .below); lp.orderFront(nil); SkyLightSpace.island.attach([lp]) }
+            if lp.parent == nil { lp.setFrame(lensFrame(), display: false); panel.addChildWindow(lp, ordered: .below); lp.orderFront(nil) }
             v.reveal(); v.activate()
         } else if let v = caGlass, caStopTask == nil {
             v.fadeOutQuickly(after: IslandRootView.glassCoverDuration + 0.03)
@@ -188,7 +188,6 @@ final class IslandController {
         lp.setFrame(lensFrame(), display: false)
         panel.addChildWindow(lp, ordered: .below)
         lp.orderFront(nil)
-        SkyLightSpace.island.attach([lp])
     }
     private func detachLensPanel() {
         guard let lp = lensPanel else { return }
@@ -231,7 +230,7 @@ final class IslandController {
         guard panel.isKeyWindow else { return }
         panel.makeFirstResponder(nil)
         panel.orderOut(nil)
-        showPanel()
+        panel.orderFrontRegardless()
         Debug.log("panel trả bàn phím lại cho app đang dùng")
     }
 
@@ -277,13 +276,6 @@ final class IslandController {
         }
     }
 
-    /// Đưa panel lên và đặt vào space riêng của SkyLight để đảo vẫn hiện trong Mission Control (cửa sổ thường của app bị ẩn ở đó). Gọi lại mỗi lần panel
-    /// được đưa lên vì orderOut có thể làm mất việc thuộc space. Không có SkyLight thì chỉ còn orderFront như cũ.
-    private func showPanel() {
-        panel.orderFrontRegardless()
-        SkyLightSpace.island.attach([panel])
-    }
-
     /// Cửa sổ có kích thước CỐ ĐỊNH (model.maxSize): đảo co giãn bên trong. Đã thử co giãn cả cửa sổ theo phase
     /// nhưng khung hình đầu của animation bị tụt khỏi notch (đo bằng GeometryProbe), nên bỏ.
     /// Tính lại vị trí khi cắm/rút màn hình, đổi độ phân giải, mở/đóng nắp.
@@ -296,7 +288,7 @@ final class IslandController {
         }
         model.geometry = g
         panel.setFrame(g.topCenteredFrame(size: model.maxSize), display: true)
-        showPanel()
+        panel.orderFrontRegardless()
         Debug.log("đặt đảo: notch=\(g.notchSize) panel=\(panel.frame)")
     }
 

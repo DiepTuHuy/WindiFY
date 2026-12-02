@@ -19,7 +19,7 @@ final class IslandPanel: NSPanel {
         isReleasedWhenClosed = false
         ignoresMouseEvents = true
         becomesKeyOnlyIfNeeded = true
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle, .transient]
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
     }
 
     /// Cho phép nhận bàn phím (ô trả lời thông báo) mà KHÔNG kích hoạt Windify: `.nonactivatingPanel` + `becomesKeyOnlyIfNeeded`
