@@ -210,3 +210,27 @@ final class LyricSchedulerTests: XCTestCase {
         XCTAssertNil(store.lyricIndex)
     }
 }
+
+@MainActor
+final class EqualizerBarsTests: XCTestCase {
+    func testAnimatesOnlyWhilePlayingAndUsesCoreAnimation() {
+        let v = EqualizerNSView()
+        v.update(playing: false, color: .white)
+        XCTAssertTrue(v.layer?.sublayers?.allSatisfy { $0.animation(forKey: "eq") == nil } ?? false)        // dừng: không animation nào chạy
+        v.update(playing: true, color: .white)
+        let anims = v.layer?.sublayers?.compactMap { $0.animation(forKey: "eq") as? CABasicAnimation } ?? []
+        XCTAssertEqual(anims.count, 4)
+        XCTAssertTrue(anims.allSatisfy { $0.repeatCount == .infinity && $0.autoreverses })                  // lặp vô hạn trong render server
+        XCTAssertEqual(Set(anims.map(\.duration)).count, 4)                                                  // mỗi thanh một nhịp
+        v.update(playing: false, color: .white)
+        XCTAssertTrue(v.layer?.sublayers?.allSatisfy { $0.animation(forKey: "eq") == nil } ?? false)
+        XCTAssertEqual(v.layer?.sublayers?.first?.bounds.height, EqualizerNSView.restHeight)
+    }
+
+    func testNoSwiftUIAnimationLoopRemains() throws {
+        // Nguyên nhân gốc của 10–16% CPU: `.animation(_, value: ctx.date)` trong TimelineView. Không được quay lại.
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("src/Music/MusicPage.swift")
+        let src = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertFalse(src.contains("value: ctx.date"), "đừng gắn animation theo mỗi nhịp TimelineView")
+    }
+}

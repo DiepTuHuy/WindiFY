@@ -26,6 +26,7 @@ enum Preferences {
         static let notificationsClearSidebar = "notificationsClearSidebar"
         static let notificationsAvatars = "notificationsAvatars"
         static let hudEnabled = "hudEnabled"
+        static let hudStyle = "hudStyle"                // "sides" (hai bên notch) | "below" (dãn xuống dưới notch như lúc sạc)
         static let islandGlass = "islandGlass"          // Liquid Glass của hệ thống ở nửa dưới của đảo khi mở rộng
         static let islandLens = "islandLens"            // kính bẻ cong tự dựng (Metal + ScreenCaptureKit), ưu tiên hơn islandGlass
         static let hudInterceptKeys = "hudInterceptKeys"
@@ -60,6 +61,7 @@ enum Preferences {
             Key.notificationsClearSidebar: true,
             Key.notificationsAvatars: true,
             Key.hudEnabled: true,
+            Key.hudStyle: "sides",
             Key.islandGlass: false,
             Key.islandLens: false,
             Key.hudInterceptKeys: true,

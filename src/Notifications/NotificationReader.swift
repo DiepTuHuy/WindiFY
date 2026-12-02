@@ -100,6 +100,27 @@ enum AccessibilityPermission {
     }
 }
 
+/// Luồng riêng có run loop để nhận sự kiện AXObserver nhanh, không phụ thuộc main thread.
+final class AXRunLoopThread: Thread, @unchecked Sendable {
+    static let shared: AXRunLoopThread = {
+        let t = AXRunLoopThread()
+        t.name = "windify.ax-runloop"; t.qualityOfService = .userInteractive
+        t.start()
+        t.ready.wait()
+        return t
+    }()
+    private let ready = DispatchSemaphore(value: 0)
+    private(set) var loop: CFRunLoop = CFRunLoopGetMain()
+    override func main() {
+        loop = CFRunLoopGetCurrent()
+        // Run loop không có nguồn nào thì thoát ngay: giữ sống bằng một timer rất thưa.
+        let timer = CFRunLoopTimerCreateWithHandler(nil, CFAbsoluteTimeGetCurrent() + 3600, 3600, 0, 0) { _ in }
+        CFRunLoopAddTimer(loop, timer, .defaultMode)
+        ready.signal()
+        CFRunLoopRun()
+    }
+}
+
 /// Đọc banner thông báo bằng Accessibility và giữ banner gốc ngoài màn hình (đã kiểm chứng ở spike S4/S5, xem ARCHITECTURE.md mục 10).
 /// Chạy trên hàng đợi nền: gọi AX sang tiến trình khác có thể chặn, không được làm đứng main thread.
 final class NotificationReader: @unchecked Sendable {
@@ -110,7 +131,20 @@ final class NotificationReader: @unchecked Sendable {
     private var seen: [String: Date] = [:]
     var policy = BannerHidePolicy()
     var burstUntil = Date.distantPast
-    private var lastIdleTick = Date.distantPast
+    /// Trong `fastUntil` mới hỏi AX dồn dập 30ms/lần (lúc banner vừa hiện, cần dời nó ra ngoài ngay); phần còn lại của khoảng giữ (tới `burstUntil`) chỉ hỏi
+    /// mỗi 150ms: cửa sổ đã nằm ngoài màn hình rồi, nên chậm hơn chỉ làm thông báo tiếp theo hiện trên notch trễ tối đa 150ms. Mỗi lần hỏi buộc tiến trình
+    /// Notification Center dựng và trả cả cây trợ năng; 466 lần hỏi/14s cho MỖI thông báo làm nó nóng khi tin nhắn đến dồn dập.
+    var fastUntil = Date.distantPast
+    nonisolated static let fastInterval: TimeInterval = 0
+    nonisolated static let holdInterval: TimeInterval = 0.15
+    nonisolated static let idleInterval: TimeInterval = 0.35
+    nonisolated static let fastWindow: TimeInterval = 2
+
+    /// Khoảng chờ tối thiểu giữa hai lần hỏi AX: dồn dập ngay sau sự kiện, thưa dần khi đang giữ, thưa nhất lúc rảnh. Thuần hàm nên kiểm thử được.
+    nonisolated static func pollInterval(now: Date, fastUntil: Date, burstUntil: Date) -> TimeInterval {
+        now < fastUntil ? fastInterval : (now < burstUntil ? holdInterval : idleInterval)
+    }
+    private var timerInterval: TimeInterval = 0.03
     var offscreen = false
     var running = false
     private var onNew: (@Sendable (RawNotification) -> Void)?
@@ -133,7 +167,7 @@ final class NotificationReader: @unchecked Sendable {
             self.offscreen = true
             let t = DispatchSource.makeTimerSource(queue: self.queue)
             t.schedule(deadline: .now(), repeating: .milliseconds(30))
-            t.setEventHandler { [weak self] in self?.tick() }
+            t.setEventHandler { [weak self] in self?.timerFired() }
             t.resume()
             self.timer = t
         }
@@ -152,16 +186,32 @@ final class NotificationReader: @unchecked Sendable {
     func restoreNow() { queue.sync { restoreWindows() } }
 
     // MARK: Vòng lặp
+    /// Timer đổi nhịp theo trạng thái (30ms ngay sau sự kiện, 150ms khi giữ, 350ms lúc rảnh) thay vì chạy 30ms vĩnh viễn rồi bỏ qua gần hết:
+    /// lúc rảnh trước đây vẫn thức dậy 33 lần/giây (đo: ~155 lần ngắt/giây cho cả tiến trình).
+    private func timerFired() {
+        tick()
+        let want = max(0.03, Self.pollInterval(now: Date(), fastUntil: fastUntil, burstUntil: burstUntil))
+        guard want != timerInterval, let t = timer else { return }
+        timerInterval = want
+        t.schedule(deadline: .now() + want, repeating: want, leeway: .milliseconds(Int(want * 150)))
+    }
+
+    private var cachedNC: (pid: pid_t, app: AXUIElement)?
+
+    /// Phần tử AX của app Notification Center (nhớ lại; chỉ tìm lại khi tiến trình đổi/khởi động lại).
+    private func ncApp() -> (pid: pid_t, app: AXUIElement)? {
+        if let c = cachedNC, let a = NSRunningApplication(processIdentifier: c.pid), !a.isTerminated { return c }
+        guard let nc = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.notificationcenterui").first else { cachedNC = nil; return nil }
+        cachedNC = (nc.processIdentifier, AXUIElementCreateApplication(nc.processIdentifier))
+        return cachedNC
+    }
+
     private func tick() {
         guard running else { return }
         let now = Date()
-        // Rảnh thì chỉ kiểm tra 3 lần/giây; có sự kiện từ AXObserver thì dồn dập 30ms trong vài giây.
-        if now >= burstUntil, now.timeIntervalSince(lastIdleTick) < 0.35 { return }
-        lastIdleTick = now
-        guard AXIsProcessTrusted(),
-              let nc = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.notificationcenterui").first else { return }
-        let appEl = AXUIElementCreateApplication(nc.processIdentifier)
-        attachObserver(pid: nc.processIdentifier, app: appEl)
+        guard AXIsProcessTrusted(), let nc = ncApp() else { return }
+        let appEl = nc.app
+        attachObserver(pid: nc.pid, app: appEl)
 
         let windows = ncWindows(appEl)
         var groups: [AXUIElement] = []
@@ -197,7 +247,7 @@ final class NotificationReader: @unchecked Sendable {
             guard seen[key] == nil else { continue }
             seen[key] = now
             policy.sawNewBanner(at: now)
-            burstUntil = now.addingTimeInterval(14)
+            burstUntil = now.addingTimeInterval(14); fastUntil = now.addingTimeInterval(Self.fastWindow)
             let desc = attr(g, kAXDescriptionAttribute) as? String ?? ""
             let reply = ReplyAction.match(in: actionNames(g))
             live[key] = g
@@ -229,7 +279,7 @@ final class NotificationReader: @unchecked Sendable {
                 if seen[key] == nil {
                     seen[key] = now
                     policy.sawNewBanner(at: now)
-                    burstUntil = now.addingTimeInterval(14)
+                    burstUntil = now.addingTimeInterval(14); fastUntil = now.addingTimeInterval(Self.fastWindow)
                     let raw = RawNotification(id: key, appName: "Thông báo", title: texts[0], subtitle: "",
                                               body: texts.dropFirst().joined(separator: " · "))
                     Debug.log("thông báo (dự phòng, cấu trúc lạ): \(texts.prefix(3))")
@@ -303,8 +353,9 @@ final class NotificationReader: @unchecked Sendable {
             observer = obs; observedPID = pid
             let me = Unmanaged.passUnretained(self).toOpaque()
             AXObserverAddNotification(obs, app, kAXWindowCreatedNotification as CFString, me)
-            // Sự kiện tới trên main run loop; chỉ ghi nhận rồi chuyển về hàng đợi nền.
-            CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(obs), .defaultMode)
+            // Sự kiện tới trên luồng RIÊNG (không phải main: main đang bận vẽ animation của đảo thì callback trễ, banner kịp hiện ra rồi mới bị dời = chớp).
+            CFRunLoopAddSource(AXRunLoopThread.shared.loop, AXObserverGetRunLoopSource(obs), .defaultMode)
+            CFRunLoopWakeUp(AXRunLoopThread.shared.loop)
         }
         if let obs = observer {
             let me = Unmanaged.passUnretained(self).toOpaque()
@@ -313,13 +364,38 @@ final class NotificationReader: @unchecked Sendable {
     }
 
     private func detachObserver() {
-        if let obs = observer { CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(obs), .defaultMode) }
+        if let obs = observer { CFRunLoopRemoveSource(AXRunLoopThread.shared.loop, AXObserverGetRunLoopSource(obs), .defaultMode) }
         observer = nil; observedPID = 0
     }
 
     fileprivate func poke() {
-        queue.async { self.burstUntil = Date().addingTimeInterval(3); self.tick() }
+        queue.async {
+            self.fastHide()          // việc ĐẦU TIÊN: dời cửa sổ ra ngoài trước khi làm gì khác (đọc chữ, kiểm panel...)
+            let n = Date(); self.burstUntil = n.addingTimeInterval(3); self.fastUntil = n.addingTimeInterval(Self.fastWindow)
+            self.tick()
+            self.timerInterval = 0.03; self.timer?.schedule(deadline: .now() + 0.03, repeating: .milliseconds(30))
+        }
     }
+
+    /// Đường nhanh khi cửa sổ Notification Center vừa được tạo / bị hệ thống đặt lại vị trí: dời ra ngoài màn hình NGAY, chưa cần biết là banner hay panel.
+    /// Banner của macOS trượt vào trong ~0,25s nên dời trong ~30ms thì không thấy gì; trước đây phải đọc cả cây AX rồi mới dời nên banner kịp chớp một khung.
+    /// Nếu hóa ra là panel (người dùng bấm đồng hồ / vuốt từ mép phải) thì `tick` thấy panel và trả cửa sổ về ngay.
+    /// Bỏ qua khi người dùng vừa bấm chuột (đó là bấm mở panel): khỏi làm panel chậm hiện.
+    private func fastHide() {
+        guard running, AXIsProcessTrusted(), let nc = ncApp() else { return }
+        let sinceClick = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown)
+        guard Self.shouldSpeculativelyHide(secondsSinceClick: sinceClick) else { return }
+        var moved = false
+        for w in ncWindows(nc.app) where position(w) != offscreenPoint { setPosition(w, offscreenPoint); moved = true }
+        if moved {
+            offscreen = true
+            policy.sawNewBanner(at: Date())      // giữ ẩn trong khoảng giữ; nếu là panel thì tick sẽ thả
+            Debug.log("thông báo: dời nhanh cửa sổ NC ra ngoài (đường nhanh)")
+        }
+    }
+
+    /// Vừa bấm chuột trong 0,8s: đó là mở panel (bấm đồng hồ menu bar), không dời trước.
+    nonisolated static func shouldSpeculativelyHide(secondsSinceClick: TimeInterval) -> Bool { secondsSinceClick > 0.8 }
 
     // MARK: Helper AX
     func actionNames(_ el: AXUIElement) -> [String] {

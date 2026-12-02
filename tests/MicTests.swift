@@ -115,3 +115,22 @@ final class KeyboardLockTests: XCTestCase {
         XCTAssertFalse(k.locked)
     }
 }
+
+@MainActor
+final class HUDStyleTests: XCTestCase {
+    override func tearDown() { UserDefaults.standard.removeObject(forKey: Preferences.Key.hudStyle); super.tearDown() }
+
+    func testDefaultIsSides() {
+        UserDefaults.standard.removeObject(forKey: Preferences.Key.hudStyle)
+        let hud = LevelHUDActivity(controls: SystemControlsStore())
+        XCTAssertEqual(hud.peekExtraWidth, 78)
+        XCTAssertEqual(hud.peekExtraHeight, 0)
+    }
+
+    func testBelowStyleExpandsDownwardInsteadOfSideways() {
+        UserDefaults.standard.set("below", forKey: Preferences.Key.hudStyle)
+        let hud = LevelHUDActivity(controls: SystemControlsStore())
+        XCTAssertEqual(hud.peekExtraWidth, 0)
+        XCTAssertEqual(hud.peekExtraHeight, 36)
+    }
+}

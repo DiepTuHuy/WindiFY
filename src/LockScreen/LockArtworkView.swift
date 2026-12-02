@@ -1,10 +1,5 @@
 import SwiftUI
 
-private struct ArtFrameKey: PreferenceKey {
-    static let defaultValue: CGRect = .zero
-    static func reduce(value: inout CGRect, nextValue: () -> CGRect) { value = nextValue() }
-}
-
 /// Chế độ nghệ thuật toàn màn hình. Mở ra từ thẻ nhạc: khung bo góc của thẻ nở ra phủ kín màn hình (spring), ảnh bìa bay từ ô nhỏ
 /// trên thẻ tới vị trí lớn, phần còn lại hiện lên sau một nhịp. Nền là chính ảnh bìa của bài, nhòe nhẹ và trôi chậm.
 struct LockArtworkView: View {
@@ -18,6 +13,8 @@ struct LockArtworkView: View {
     @State private var finalArt: CGRect = .zero
 
     private static let spring = Animation.spring(response: 0.62, dampingFraction: 0.84)
+    /// Thời gian cho lò xo thu về lắng xuống hẳn (response 0,62s, damping 0,84 -> ~1,0s) + dư; controller gỡ cửa sổ SAU khoảng này.
+    static let closeDuration: Double = 1.1
 
     var body: some View {
         GeometryReader { geo in
@@ -27,18 +24,29 @@ struct LockArtworkView: View {
 
             ZStack(alignment: .topLeading) {
                 background(geo.size)
+                    // Lúc mở: hiện ngay theo khung nở. Lúc thu: giữ nguyên trong lúc khung co rồi tan dần ở nửa sau, để lộ thẻ nhạc nằm dưới
+                    // (cùng ảnh bìa ở đúng ô nhỏ) thay vì bị cắt cụt/đổi nền đột ngột khi cửa sổ bị gỡ.
+                    .opacity(open ? 1 : 0)
+                    .animation(open ? .easeOut(duration: 0.12) : .easeIn(duration: 0.4).delay(0.4), value: open)
 
                 HStack(alignment: .center, spacing: geo.size.width * 0.06) {
                     VStack(spacing: 18) {
-                        // Ảnh bìa: đo vị trí cuối cùng, rồi thu về ô nhỏ trên thẻ khi chưa mở.
-                        ArtworkView(image: store.artwork, radius: open ? 26 : 14)
+                        // Ảnh bìa: đo vị trí cuối trên một khung trong suốt KHÔNG bị biến đổi (nếu đo ngay trên ảnh đang scale/offset thì giá trị đo
+                        // lại đổi theo chính phép biến đổi → vòng phản hồi, CPU 70%+). Ảnh thật nằm trong overlay nên bay từ/về ô nhỏ trên thẻ nhạc.
+                        Color.clear
                             .frame(width: art, height: art)
-                            .background(GeometryReader { g in
-                                Color.clear.preference(key: ArtFrameKey.self, value: g.frame(in: .named("lockArt")))
-                            })
-                            .scaleEffect(open || finalArt.width == 0 ? 1 : fromArt.width / finalArt.width, anchor: .center)
-                            .offset(open || finalArt.width == 0 ? .zero : CGSize(width: fromArt.midX - finalArt.midX, height: fromArt.midY - finalArt.midY))
-                            .shadow(color: .black.opacity(open ? 0.5 : 0), radius: 30, y: 14)
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("lockArt")) } action: { finalArt = $0 }
+                            .overlay {
+                                ArtworkView(image: store.artwork, radius: open ? 26 : 14)
+                                    .scaleEffect(open || finalArt.width == 0 ? 1 : fromArt.width / finalArt.width, anchor: .center)
+                                    .offset(open || finalArt.width == 0 ? .zero : CGSize(width: fromArt.midX - finalArt.midX, height: fromArt.midY - finalArt.midY))
+                                    // Scale/offset/bo góc đi cùng spring với khung nở (animation ngay sau chúng chỉ phủ phần đứng trước nó),
+                                    // còn opacity/bóng có animation riêng — bản cũ dùng chung easeOut 0,1s nên ảnh "nhảy" về chỗ cuối trong 0,1s thay vì bay.
+                                    .animation(Self.spring, value: open)
+                                    .shadow(color: .black.opacity(open ? 0.5 : 0), radius: 30, y: 14)
+                                    .opacity(open ? 1 : 0)
+                                    .animation(open ? .easeOut(duration: 0.1) : .easeIn(duration: 0.2).delay(0.55), value: open)
+                            }
                         if let info = store.info {
                             VStack(spacing: 14) {
                                 VStack(spacing: 4) {
@@ -63,7 +71,7 @@ struct LockArtworkView: View {
                         Spacer()
                         Button { model.setArtworkMode(false) } label: {
                             Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
-                                .frame(width: 44, height: 44)
+                                .frame(width: 44, height: 44).contentShape(Circle())
                         }
                         .buttonStyle(.plain)
                         .lockGlass(.regular.interactive(), in: Circle())
@@ -83,8 +91,11 @@ struct LockArtworkView: View {
             .animation(Self.spring, value: open)
         }
         .coordinateSpace(name: "lockArt")
-        .onPreferenceChange(ArtFrameKey.self) { finalArt = $0 }
-        .onAppear { DispatchQueue.main.async { open = true } }
+                .task {
+            // Chờ có khung cuối của ảnh bìa (đo xong) rồi mới mở, để ảnh bìa BẮT ĐẦU từ đúng ô nhỏ trên thẻ nhạc (tối đa 0,3s).
+            for _ in 0..<20 where finalArt.width == 0 { try? await Task.sleep(for: .milliseconds(15)) }
+            open = true
+        }
         .onChange(of: model.artworkMode) { _, on in open = on }
         .ignoresSafeArea()
     }
@@ -125,7 +136,7 @@ private struct Reveal: ViewModifier {
             .opacity(open ? 1 : 0)
             .blur(radius: open ? 0 : 12)
             .offset(y: open ? 0 : 16)
-            .animation(open ? .smooth(duration: 0.5).delay(delay) : .easeOut(duration: 0.15), value: open)
+            .animation(open ? .smooth(duration: 0.5).delay(delay) : .easeOut(duration: 0.22), value: open)
     }
 }
 

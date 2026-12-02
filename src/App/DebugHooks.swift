@@ -25,6 +25,7 @@ enum DebugHooks {
         hook("com.windify.debug.lock.show.invisible") { lock.show(autoHideAfter: 20, invisible: true) }
         hook("com.windify.debug.lock.hide") { lock.hide() }
         hook("com.windify.debug.lock.artwork") { lock.model.setArtworkMode(true) }
+        hook("com.windify.debug.lock.artwork.close") { lock.model.setArtworkMode(false) }
         hook("com.windify.debug.lock.snapshot") {
             lock.snapshots(to: URL(fileURLWithPath: ProcessInfo.processInfo.environment["WINDIFY_DATA_DIR"] ?? NSTemporaryDirectory()))
         }

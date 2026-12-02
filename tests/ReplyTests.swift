@@ -183,3 +183,29 @@ final class WidgetFilterTests: XCTestCase {
         XCTAssertFalse(BannerMatcher.isWidgetIdentifier(nil)); XCTAssertFalse(BannerMatcher.isWidgetIdentifier(""))
     }
 }
+
+final class PollIntervalTests: XCTestCase {
+    func testPollingGetsSparserAfterTheFirstSeconds() {
+        let t0 = Date(timeIntervalSince1970: 1000)
+        let fast = t0.addingTimeInterval(2), burst = t0.addingTimeInterval(14)
+        XCTAssertEqual(NotificationReader.pollInterval(now: t0.addingTimeInterval(0.5), fastUntil: fast, burstUntil: burst), 0)          // vừa có banner: dồn dập
+        XCTAssertEqual(NotificationReader.pollInterval(now: t0.addingTimeInterval(5), fastUntil: fast, burstUntil: burst), 0.15)         // đang giữ: thưa
+        XCTAssertEqual(NotificationReader.pollInterval(now: t0.addingTimeInterval(30), fastUntil: fast, burstUntil: burst), 0.35)        // rảnh: thưa nhất
+    }
+
+    func testAxQueriesPerNotificationDropByMoreThanThreefold() {
+        // timer chạy mỗi 30ms; số lần HỎI AX thực tế = số tick vượt cổng. Cũ: 14s/30ms ≈ 466. Mới: 2s/30ms + 12s/150ms ≈ 66 + 80.
+        let old = 14.0 / 0.03
+        let new = NotificationReader.fastWindow / 0.03 + (14 - NotificationReader.fastWindow) / NotificationReader.holdInterval
+        XCTAssertGreaterThan(old / new, 3)
+    }
+}
+
+final class FastHideTests: XCTestCase {
+    func testDoesNotSpeculativelyHideRightAfterAClick() {
+        XCTAssertFalse(NotificationReader.shouldSpeculativelyHide(secondsSinceClick: 0.2))     // vừa bấm đồng hồ: là mở panel
+        XCTAssertFalse(NotificationReader.shouldSpeculativelyHide(secondsSinceClick: 0.79))
+        XCTAssertTrue(NotificationReader.shouldSpeculativelyHide(secondsSinceClick: 0.9))
+        XCTAssertTrue(NotificationReader.shouldSpeculativelyHide(secondsSinceClick: 600))      // banner tới khi không đụng chuột
+    }
+}

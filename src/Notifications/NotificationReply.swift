@@ -59,7 +59,10 @@ extension NotificationReader {
             Debug.log("thông báo: đã đóng banner (xóa khỏi thanh bên)")
             // Hết banner: cửa sổ NC sắp biến mất khỏi cây AX (và nếu nó còn nằm ở (-3000,-3000) thì kẹt ở đó mãi, panel và banner sau đó vô hình).
             // Chỉ còn lúc này mới dời được: thả giữ-ẩn và trả nó về (0,0) NGAY sau khi đóng (banner đã đang thu vào).
-            if live.isEmpty { policy.release(); restoreWindowsAfterClose() }
+            if live.isEmpty {
+                policy.release(); restoreWindowsAfterClose()
+                burstUntil = min(burstUntil, Date().addingTimeInterval(1))     // banner đã đóng, cửa sổ đã trả: hết cần hỏi dồn dập (trước đây hỏi tiếp ~14s)
+            }
         }
     }
 

@@ -41,22 +41,60 @@ private struct MusicPeekTrailing: View {
     }
 }
 
-/// Bốn thanh nhảy theo nhịp giả (không có phân tích âm thanh thật), chỉ vẽ lại ~8 lần/giây để rẻ.
-struct EqualizerBars: View {
+/// Bốn thanh nhảy theo nhịp giả (không có phân tích âm thanh thật). Chạy bằng CoreAnimation (CABasicAnimation lặp vô hạn, do render server vẽ):
+/// bản cũ dùng TimelineView 0,12s kèm một modifier animation 0,12s gắn theo thời điểm của từng nhịp nên MỖI nhịp bắt đầu một animation dài đúng 0,12s, animation
+/// luôn chạy và SwiftUI phải layout + commit ở TỐC ĐỘ MÀN HÌNH (120Hz): đo Windify 10–16% CPU và ~155 lần ngắt/giây suốt lúc nhạc phát, đảo đang thu gọn.
+/// Khi không phát: các thanh đứng yên, không có timer, không có animation.
+struct EqualizerBars: NSViewRepresentable {
     let playing: Bool
     let color: Color
 
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.12)) { ctx in
-            let t = ctx.date.timeIntervalSinceReferenceDate
-            HStack(alignment: .center, spacing: 2.5) {
-                ForEach(0..<4, id: \.self) { i in
-                    Capsule().fill(color)
-                        .frame(width: 2.5, height: playing ? 4 + 11 * abs(sin(t * 3.3 + Double(i) * 1.9)) : 3)
-                }
-            }
-            .frame(height: 16)
-            .animation(.easeInOut(duration: 0.12), value: ctx.date)
+    func makeNSView(context: Context) -> EqualizerNSView { EqualizerNSView() }
+    func updateNSView(_ v: EqualizerNSView, context: Context) { v.update(playing: playing, color: NSColor(color)) }
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: EqualizerNSView, context: Context) -> CGSize? { EqualizerNSView.size }
+}
+
+final class EqualizerNSView: NSView {
+    static let barWidth: CGFloat = 2.5, gap: CGFloat = 2.5, maxHeight: CGFloat = 16, restHeight: CGFloat = 3, peakHeight: CGFloat = 15
+    static let size = CGSize(width: 4 * barWidth + 3 * gap, height: maxHeight)
+    private var bars: [CALayer] = []
+    private var isAnimating = false
+    /// Mỗi thanh một chu kỳ khác nhau để trông như nhảy theo nhịp.
+    private static let durations: [CFTimeInterval] = [0.42, 0.57, 0.48, 0.66]
+    private static let startHeights: [CGFloat] = [8, 13, 5, 11]
+
+    override var intrinsicContentSize: NSSize { Self.size }
+    override func makeBackingLayer() -> CALayer { CALayer() }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override init(frame: NSRect) {
+        super.init(frame: CGRect(origin: .zero, size: Self.size))
+        wantsLayer = true
+        for i in 0..<4 {
+            let l = CALayer()
+            l.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+            let x = CGFloat(i) * (Self.barWidth + Self.gap)
+            l.bounds = CGRect(x: 0, y: 0, width: Self.barWidth, height: Self.restHeight)
+            l.position = CGPoint(x: x + Self.barWidth / 2, y: Self.maxHeight / 2)
+            l.cornerRadius = Self.barWidth / 2
+            layer?.addSublayer(l); bars.append(l)
+        }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func update(playing: Bool, color: NSColor) {
+        for l in bars { l.backgroundColor = color.cgColor }
+        guard playing != isAnimating else { return }
+        isAnimating = playing
+        for (i, l) in bars.enumerated() {
+            l.removeAnimation(forKey: "eq")
+            guard playing else { l.bounds.size.height = Self.restHeight; continue }
+            let a = CABasicAnimation(keyPath: "bounds.size.height")
+            a.fromValue = Self.restHeight + 1; a.toValue = Self.peakHeight
+            a.duration = Self.durations[i]; a.autoreverses = true; a.repeatCount = .infinity
+            a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            a.timeOffset = Double(Self.startHeights[i]) / Double(Self.peakHeight) * Self.durations[i]
+            l.add(a, forKey: "eq")
         }
     }
 }
@@ -189,7 +227,7 @@ private struct MusicPageView: View {
                 Button { withAnimation(.smooth(duration: 0.3)) { store.lyricsVisible.toggle() } } label: {
                     Image(systemName: "quote.bubble.fill").font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(store.lyricsVisible ? store.accent : .white.opacity(0.7))
-                        .frame(width: 30, height: 30)
+                        .frame(width: 30, height: 30).contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .glassEffect(store.lyricsVisible ? .regular.tint(store.accent.opacity(0.25)).interactive() : .clear.interactive(), in: .circle)
@@ -202,7 +240,7 @@ private struct MusicPageView: View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: size > 30 ? 14 : 12, weight: .bold))
                 .foregroundStyle(.white.opacity(enabled ? 1 : 0.3))
-                .frame(width: size, height: size)
+                .frame(width: size, height: size).contentShape(Circle())
         }
         .buttonStyle(.plain)
         .disabled(!enabled)

@@ -167,7 +167,7 @@ private struct TimerPageView: View {
     private func stepButton(_ symbol: String, _ delta: Double) -> some View {
         Button { engine.setCountdown(engine.countdownDuration + delta) } label: {
             Image(systemName: symbol).font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.7))
-                .frame(width: 22, height: 22)
+                .frame(width: 22, height: 22).contentShape(Circle())
         }
         .buttonStyle(.plain)
         .background(Circle().fill(.white.opacity(0.08)))
@@ -195,7 +195,7 @@ private struct TimerPageView: View {
     private func iconButton(_ symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
-                .frame(width: 30, height: 30)
+                .frame(width: 30, height: 30).contentShape(Circle())
         }
         .buttonStyle(.plain)
         .glassEffect(.clear.interactive(), in: .circle)

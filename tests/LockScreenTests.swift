@@ -13,3 +13,21 @@ final class LockScreenModelTests: XCTestCase {
         XCTAssertEqual(events, [true, false])
     }
 }
+
+final class ArtworkKeepTests: XCTestCase {
+    func testArtworkModeSurvivesScreenSleepOnlyWhilePlaying() {
+        XCTAssertTrue(LockScreenController.shouldKeepArtworkAcrossSleep(isPlaying: true))
+        XCTAssertFalse(LockScreenController.shouldKeepArtworkAcrossSleep(isPlaying: false))
+    }
+
+    func testClosePanelStaysUntilTheSpringHasSettled() {
+        // lò xo response 0,62s damping 0,84 lắng trong ~1s; cửa sổ chỉ được gỡ sau đó
+        XCTAssertGreaterThanOrEqual(LockArtworkView.closeDuration, 1.0)
+    }
+
+    func testThereIsNoAutoExitTimerAnymore() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("src/LockScreen/LockScreenController.swift")
+        let src = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertFalse(src.contains("Task.sleep(for: .seconds(180))"), "chế độ ảnh bìa không được tự tắt sau 3 phút nữa")
+    }
+}

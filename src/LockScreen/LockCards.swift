@@ -55,7 +55,7 @@ struct LockMusicCard: View {
                     }
                     Button { model.setArtworkMode(true) } label: {
                         Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.85)).frame(width: 32, height: 32)
+                            .foregroundStyle(.white.opacity(0.85)).frame(width: 32, height: 32).contentShape(Circle())
                     }
                     .buttonStyle(.plain)
                     .lockGlass(.clear.interactive(), in: Circle())
@@ -102,7 +102,7 @@ struct LockControlButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: size * 0.42, weight: .bold)).foregroundStyle(.white)
-                .frame(width: size, height: size)
+                .frame(width: size, height: size).contentShape(Circle())
         }
         .buttonStyle(.plain)
         .lockGlass(prominent ? .regular.interactive() : .clear.interactive(), in: Circle())

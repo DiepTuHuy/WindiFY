@@ -176,6 +176,7 @@ private struct ExpandedHeader: View {
                     Button { model.openSettings?() } label: {
                         Image(systemName: "gearshape.fill").font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(.white.opacity(0.7)).frame(width: IslandModel.tabWidth, height: 24)
+                            .contentShape(Capsule())     // bấm TRONG cả viên thuốc, không chỉ trúng nét icon
                     }
                     .buttonStyle(.plain)
                     .glassEffect(.clear.interactive(), in: .capsule)
@@ -194,6 +195,7 @@ private struct ExpandedHeader: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(selected ? .white : .white.opacity(0.55))
                 .frame(width: IslandModel.tabWidth, height: 24)
+                .contentShape(Capsule())     // bấm TRONG cả viên thuốc, không chỉ trúng nét icon (nhãn trong suốt không nhận chuột)
         }
         .buttonStyle(.plain)
         .glassEffect(selected ? .regular.tint(.white.opacity(0.22)).interactive() : .clear.interactive(), in: .capsule)

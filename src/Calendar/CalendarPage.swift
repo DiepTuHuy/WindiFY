@@ -149,7 +149,7 @@ private struct CalendarPageView: View {
             Image(systemName: symbol).font(.system(size: 22)).foregroundStyle(.white.opacity(0.7))
             Text(text).font(.system(size: 12)).multilineTextAlignment(.center).foregroundStyle(.white.opacity(0.75))
             Button(action: action) {
-                Text(button).font(.system(size: 12, weight: .semibold)).padding(.horizontal, 14).frame(height: 28)
+                Text(button).font(.system(size: 12, weight: .semibold)).padding(.horizontal, 14).frame(height: 28).contentShape(Capsule())
             }
             .buttonStyle(.plain)
             .glassEffect(.regular.tint(.blue.opacity(0.35)).interactive(), in: .capsule)

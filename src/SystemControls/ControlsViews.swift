@@ -65,13 +65,17 @@ final class LevelHUDActivity: IslandActivity {
     let priority = 90
     let symbol = "speaker.wave.2.fill"
     let controls: SystemControlsStore
-    var peekExtraWidth: CGFloat { 78 }
+    /// Đọc từ cài đặt mỗi lần đảo bố cục, nên đổi kiểu có hiệu lực ngay ở lần bấm phím kế tiếp.
+    static var isBelowStyle: Bool { UserDefaults.standard.string(forKey: Preferences.Key.hudStyle) == "below" }
+    var peekExtraWidth: CGFloat { Self.isBelowStyle ? 0 : 78 }
+    var peekExtraHeight: CGFloat { Self.isBelowStyle ? 36 : 0 }
     var expandedSize: CGSize { CGSize(width: 500, height: 100) }
 
     init(controls: SystemControlsStore) { self.controls = controls }
 
-    func leading() -> AnyView { AnyView(HUDLeading(controls: controls)) }
-    func trailing() -> AnyView { AnyView(HUDTrailing(controls: controls)) }
+    func leading() -> AnyView { Self.isBelowStyle ? AnyView(EmptyView()) : AnyView(HUDLeading(controls: controls)) }
+    func trailing() -> AnyView { Self.isBelowStyle ? AnyView(EmptyView()) : AnyView(HUDTrailing(controls: controls)) }
+    func below() -> AnyView { AnyView(HUDBelowRow(controls: controls)) }
     func expanded() -> AnyView { AnyView(LevelSlidersView(controls: controls).padding(.horizontal, 30).padding(.top, 16).padding(.bottom, 10)) }
 }
 
@@ -85,6 +89,35 @@ private struct HUDLeading: View {
             .foregroundStyle(isVolume ? Color.white : Color(red: 1, green: 0.85, blue: 0.35))
             .contentTransition(.symbolEffect(.replace))
             .padding(.leading, 12).frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Kiểu "dãn xuống": đảo giữ bề ngang notch, thêm một hàng dưới notch gồm biểu tượng + thanh mức + phần trăm.
+private struct HUDBelowRow: View {
+    let controls: SystemControlsStore
+    var body: some View {
+        let isVolume = controls.hudKind == .volume
+        let level = isVolume ? (controls.muted ? 0 : controls.volume) : controls.brightness
+        let tint = isVolume ? Color.white : Color(red: 1, green: 0.85, blue: 0.35)
+        HStack(spacing: 8) {
+            Image(systemName: isVolume ? SystemControlsStore.volumeSymbol(level: controls.volume, muted: controls.muted)
+                                       : SystemControlsStore.brightnessSymbol(level: controls.brightness))
+                .font(.system(size: 13, weight: .semibold)).foregroundStyle(tint)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 18)
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.22))
+                    Capsule().fill(tint).frame(width: max(5, geo.size.width * CGFloat(level)))
+                }
+            }
+            .frame(height: 5)
+            .animation(.smooth(duration: 0.12), value: level)
+            Text("\(Int((level * 100).rounded()))").font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                .foregroundStyle(tint).frame(width: 24, alignment: .trailing)
+        }
+        .padding(.horizontal, 16).padding(.bottom, 4)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

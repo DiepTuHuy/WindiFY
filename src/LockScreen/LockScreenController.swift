@@ -55,10 +55,14 @@ final class LockScreenController {
         observers.append((dnc, dnc.addObserver(forName: .init("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { Debug.log("khóa màn hình: máy ĐÃ MỞ KHÓA"); self?.hide() }
         }))
-        // Màn hình ngủ: thoát chế độ nghệ thuật để lần thức dậy sau luôn thấy ô mật khẩu.
+        // Màn hình ngủ: thoát chế độ nghệ thuật để lần thức dậy sau thấy ô mật khẩu, TRỪ khi nhạc đang phát (người dùng đã chủ động phóng to,
+        // nhạc lặp thì màn hình vẫn nên ở đó); nhạc dừng thì mới thu về như trước.
         let ws = NSWorkspace.shared.notificationCenter
         observers.append((ws, ws.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.model.setArtworkMode(false) }
+            MainActor.assumeIsolated {
+                guard let self, !Self.shouldKeepArtworkAcrossSleep(isPlaying: self.nowPlaying.isPlaying) else { return }
+                self.model.setArtworkMode(false)
+            }
         }))
         let nc = NotificationCenter.default
         observers.append((nc, nc.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -134,6 +138,9 @@ final class LockScreenController {
         }
     }
 
+    /// Màn hình ngủ khi nhạc đang phát thì giữ chế độ ảnh bìa (thuần hàm để kiểm thử).
+    nonisolated static func shouldKeepArtworkAcrossSleep(isPlaying: Bool) -> Bool { isPlaying }
+
     var isPreviewing: Bool { isShown && !Self.sessionIsLocked() }
 
     private func closePanels() {
@@ -167,18 +174,15 @@ final class LockScreenController {
             SkyLightSpace.shared.attach([p])
             artworkPanel = p
             Debug.log("khóa màn hình: vào chế độ nghệ thuật")
-            // Lưới an toàn: tự thoát sau 3 phút để không che ô mật khẩu mãi nếu có gì trục trặc.
-            artworkTimeout = Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .seconds(180))
-                guard !Task.isCancelled else { return }
-                self?.model.setArtworkMode(false)
-            }
+            // KHÔNG còn tự thoát sau 3 phút: người dùng đã chủ động phóng to (nhạc lặp lâu) thì giữ nguyên. Lối thoát: nút X, mở khóa, hoặc màn hình ngủ
+            // khi không còn nhạc phát; nút X luôn có ở góc trên phải. Nếu có trục trặc vẫn thoát được bằng menu bar "Xem thử màn hình khóa".
         } else {
             let p = artworkPanel
             artworkPanel = nil
             Debug.log("khóa màn hình: thoát chế độ nghệ thuật")
             Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(600))
+                // Chờ lò xo thu về xong rồi mới gỡ cửa sổ (trước đây gỡ ở 0,6s khi lò xo còn đang chạy: bị cắt cụt giữa chừng, nhìn như giật).
+                try? await Task.sleep(for: .milliseconds(Int(LockArtworkView.closeDuration * 1000)))
                 p?.orderOut(nil); p?.close()
             }
         }

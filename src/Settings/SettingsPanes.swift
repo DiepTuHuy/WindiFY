@@ -184,10 +184,16 @@ struct StatsPane: View {
 struct ControlsPane: View {
     @AppStorage(Preferences.Key.hudEnabled) private var hudEnabled = true
     @AppStorage(Preferences.Key.hudInterceptKeys) private var hudIntercept = true
+    @AppStorage(Preferences.Key.hudStyle) private var hudStyle = "sides"
 
     var body: some View {
         Section {
             Toggle("Hiện thanh mức trên notch", isOn: $hudEnabled)
+            Picker("Kiểu hiển thị", selection: $hudStyle) {
+                Text("Hai bên notch").tag("sides")
+                Text("Dãn xuống dưới notch").tag("below")
+            }
+            .disabled(!hudEnabled)
             Toggle("Chặn phím âm lượng/độ sáng để ẩn HUD của macOS", isOn: $hudIntercept).disabled(!hudEnabled)
         }
         Section { Text("Cần quyền Trợ năng. Giữ Shift+Option khi bấm để chỉnh từng nấc nhỏ. Tắt mục này nếu phím bấm hoạt động lạ, macOS sẽ tự xử lý phím như bình thường.").note() }
